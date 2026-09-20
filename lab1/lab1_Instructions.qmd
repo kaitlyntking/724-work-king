@@ -1,0 +1,1540 @@
+---
+title: "Lab 1: Hello World and Statistics: In R and Python (V3)"
+author: "Dr. Derrick L. Cogburn"
+date: today
+format: 
+  html:
+    self-contained: true
+    code-overflow: wrap
+  pdf:
+    titlepage: true
+    toc: true
+    toc-depth: 2
+    code-line-wrap: true
+    listings: true
+    listings-options:
+      breaklines: true
+editor: source
+execute:
+  freeze: auto
+  echo: false
+---
+
+# *Lab Overview*
+
+## **Technical Learning Objectives**
+
+1.  Understand how to install the open source, cross-platform, programming languages R and Python.
+
+2.  Understand how to find and install packages (libraries) for both languages.
+
+3.  Understand how to install and customize Positron  the open source, multilanguage, integrated development environment (IDE) from Posit (formerly RStudio)
+
+4.  Understand the basics of coding in R and Python using Quarto documents and conducting basic calculations.
+
+5.  Develop a general understanding of how to use R and Python for statistical analysis.
+
+6.  Set up and use the two GitHub repositories you will work with all semester, and understand why your work is separated from the course materials.
+
+7.  Begin using Posit Assistant, the agentic coding assistant built into Positron, and practice verifying what it produces.
+
+## **Business Learning Objectives**
+
+1.  Understand how the system of open source software works in relation to commercial software.
+
+2.  Understand how R, Python, and an IDE like Positron can be used to support text mining.
+
+3.  Develop or deepen your appreciation for the data analytics capabilities of R and Python, including their capabilities for statistical analysis.
+
+4.  Recognize that fluent, confident output from an AI tool is not evidence that the output is correct, and begin building the habit of verifying claims before relying on them.
+
+# **Assignment Overview**
+
+In this lab, you will begin to get comfortable writing code within an Integrated Development Environment (IDE) called Positron, from a company called Posit (formerly RStudio). The company **RStudio** changed its name to **Posit** in October 2022, to reflect a more language agnostic ecosystem they hope to promote for data science (meaning R, Python, and many other programming languages will be able to run equally well within RStudio. Positron is the multilingual IDE successor to the RStudio IDE. It is based on Visual Studio Code (VS Code)and has a number of advantages over RStudio. Posit sees Positron as the future of the data science IDE. However, it is still relatively new. For those already familar with using RStudio it may take some time to get comfortable with this new tool. As you begin to use Positron, you will want to customize it to meet your preferences. My examples and support will all be in Positron, but after you give it a try, you may choose to use RStudio, or any other IDE.
+
+You will learn how to find and install packages (libraries) for both R and Python. These packages will enable you to extend the capabilities of both languages. For R, you will load packages from within Positron. These packages will come mostly from CRAN (Comprehensive R Archive Network). For Python, you will use Anaconda Navigator to create Python environment(s) and install packages into them. In Python you frequently need to use different environments based on the type of analysis you want to do. In these environments you may choose the specific version of Python, and which packages you would like in that environment. You will need to be able to point Positron to the specific environment you want for each analysis. Below, we will show you how to structure a Quarto document to access any of your Python environments.
+
+In this lab you will begin with "Hello World" and then move on to using R and Python for basic calculations and statistical analysis. 
+
+As you conduct your analysis, you will want to think about a "project" structure that keeps all your files in one place. In Positron, the approach to projects is very simple. You simply create a folder with all of your required subfolders and files, and then point Positron to that folder. You will want to use this approach to manage all your files for the course, including for your labs, and for your final project. 
+
+Within Positron you will be coding in a Quarto document which is the  successor to RMarkdown (and far more powerful than writing in R scripts alone). Quarto is a multilingual "notebook" style environment, and facilitates a literate programming environment, with tremendous control over output formats. 
+
+This semester you will also set up the two GitHub repositories you will use all term, and you will meet **Posit Assistant**, the agentic, session-aware coding assistant built into Positron. Posit Assistant can see your live session: your loaded data, your objects, and your plots. It will write code for you all semester. Your job is to decide whether what it writes is correct, which is the skill this course is really about.
+
+For each lab in the course, there are some "Pre-Lab" instructions. These are to be completed before class if you are going to be following along with the synchronous in-class lab session. After you complete the lab, you will need to "render" your Quarto document to a PDF and submit the PDF to the appropriate assignment link in Canvas.
+
+This first lab has a number of pre-lab steps to get your environment set up. These steps are somewhat tedious, but they usually only have to be done once. The lab itself is relatively simple, but the pre-lab steps are important to get your coding enviornment set up for the rest of the semester.
+
+# **Pre-Lab Instructions**
+
+Pre-Lab Instructions (to be completed before class):
+
+## Installing R and Python Languages
+
+Before installing Positron, make sure you read this "Getting Started" guide: https://positron.posit.co/start.html. Here, you will see it is important to first download R and Python. 
+
+To download R, please go to: https://www.r-project.org. There, you will select the most recent R installation for your specific operating system. Once you install R, double click on it to open R, and then close it. You will never need to open R again. 
+
+There are a number of ways to download and install Python on your computer. And of course, the instructions will differ depending on which operating system you are using (e.g. Windows, MacOS, or Linux). First, while some people are still using Python 2, almost all modern packages have been updated to use Python 3. However, with Python 3, there are a number of different versions, and the most recent is Python 3.12.1. For your base installation of Python, you may choose to use this version. However, there are many Python packages that have not yet been updated to work with Python 3.12.1. Therefore, you will need to install and manage previous versions of Python 3.
+
+In this class, to make this process more efficient, we are using Anaconda Navigator to manage our Python environments: https://www.anaconda.com). Anaconda Navigator makes it very easy to install different versions of Python 3, and to switch between them. You may install these into an "environment", and install packages you need for just that environment if you want. Therefore, I recommend that you install Anaconda Navigator, and then use it to install different versions of Python and packages as you need them.
+
+Once you have both R and Python installed, you will then need to download and install Positron. Installing the languages first, enables Positron to find them when you open Positron.
+
+## Downloading and Installing Positron
+
+To download Positron you will go here: https://positron.posit.co/download.html
+
+There is also a video from Posit that introduces the rationale and processes for moving to Positron. If you like doing deep dives and better understand context, I encourage you to watch the video here: https://youtu.be/8uRcB34Hhsw. Once you install Positron, open it and you will see the welcome screen stating: "Positron an IDE for data science". And you will see several options to get started. The default Positron graphical user interface (GUI) is already very pleasing and usable. However, you may change this to meet your specific needs and preferences.
+
+## Customizing Your Positron Environment
+
+Like RStudio, Positron is a highly customizable IDE. In fact, Positron is more customizable and extensible than RStudio. Your personal preferences for font, font size, color, layout of windows, and many other components may be changed to meet your needs and preferences. 
+
+For example, many coders prefer a "dark" theme for their IDE. You may switch between the default "Positron Light" theme, to the "Positron Dark" theme. Later, you may easily install many additional theme options for Positron.
+
+Also, many people prefer their coding environment to have the "Code" or "Source" window to be longer (in order to see more of your code at once). You may change the size of each window by clicking on the slider panel between the windows and dragging it sideways or downwards. You may also customize the color, font, etc., by clicking on "Positron" from the top menu bar, then "Settings" from the dropdown menu, then "Themes".
+
+You will use your Positron IDE frequently this semester, so you want to make it your own and appear pleasing to your eyes. It may take some time for you to determine exactly how you want to set up your environment. And you may change this environment, anytime you want.
+
+Some changes that I recommend are as follows, but it is completely up to you how you set up your own environment. Remember, this is personalized, and you do not need to set yours up this way. I recommend you choose the Positron pre-set layout called "Side-By-Side".
+
+## Setting Up a "Project" Structure
+
+Positron makes it very easy for you to create a "project" structure. This approach allows you to keep all the files related to a particular project in the same place, so you may find them easily, and refer to them with "relative" pathnames as opposed to "absolute" pathnames. I strongly recommend you do this for both your labs, and your major course project.
+
+This semester, your lab materials come from a GitHub repository rather than from downloaded .zip files. The next section walks you through setting that up. When you are finished, you will have a single course folder on your computer that looks like this:
+
+```
+724/
+├── 724-course/     <- your clone of the course repo (read only)
+└── 724-work/       <- your own private repo (where you work)
+```
+
+Each week you will pull the new lab into `724-course`, copy that lab's folder into `724-work`, and do the lab there. For this first lab, that means you will end up with a `724-work/lab1/` folder holding your Quarto file and your rendered PDF.
+
+Now, go back to Positron, and select "File" then "New Folder". Note, this is the easiest approach to set up a new project and is recommended by Positron. Note, you do not have to choose the "New Project" option, which will ask you what language your project will use). Once you select New Folder, a dialogue box will open. Here, you will see an option to name your new folder, and you may then browse and navigate to the main folder under which you created your Lab1 sub-folder. There is also a checkbox option to "Open in a new window", which you should select. Note, this is also where you would clone a project directly from a GitHub repository, which is exactly what you will do in the next section.
+
+Now, in the upper right hand corner of your Positron interface, you will see the name of your project, and a dropdown arrow that lets you see other projects (folders) you've recently opened, and select them when you want to move back and forth between them.
+
+## Setting Up GitHub for the Course
+
+You will use two GitHub repositories this semester, and it is worth understanding the difference before you start.
+
+| | **The course repo** | **Your work repo** |
+|---|---|---|
+| Who owns it | Professor Cogburn | You |
+| What is in it | Lab starters, data, instructions | Your completed labs and project work |
+| Your access | Read only | Full control |
+| What you do with it | `pull` from it each week | `commit` and `push` to it |
+
+You pull from a shared source. You push to something you own. That is how nearly all professional work is organized.
+
+A full walkthrough with screenshots is posted in Canvas. The essential steps are below.
+
+**1. Accept your invitation.** You submitted your GitHub username in Assignment 1.2. Using it, I have invited you to the course repository, `au-724/course-fall-2026`. Check the email on your GitHub account, or go to <https://github.com/notifications>, and accept. If no invitation arrived, message me through Canvas Inbox, because it usually means the username was mistyped.
+
+**2. Clone the course repo.** In Positron, open the folder selector in the upper right and choose **Clone a Repository**, or use the Command Palette and search for "git clone". Paste this URL:
+
+```
+https://github.com/au-724/course-fall-2026.git
+```
+
+Put it inside your `724` folder and name the local copy `724-course`. If you prefer the Terminal:
+
+``` bash
+cd path/to/your/724
+git clone https://github.com/au-724/course-fall-2026.git 724-course
+```
+
+You have **read access** to this repository. You can view, clone, and pull, but you cannot push to it. That is intentional: it keeps the starter files intact for everyone. If you ever see a "permission denied" error when pushing, you are almost certainly pushing to the course repo by mistake rather than your own.
+
+**3. Create your own work repo.** Go to <https://github.com/new>. Name it `724-work-lastname`, using your own last name. **Set the visibility to Private.** This is the step people click past, so check it before you continue. Add a README, and create the repository.
+
+**4. Add your instructors as collaborators.** In your new repo, go to **Settings**, then **Collaborators**, then **Add people**. Add `derrickcogburn` and `hope-tatenda-mutema`, leaving the permission at the default. This costs you nothing: collaborators on a private repository do not need paid accounts, and your repo stays private to everyone else.
+
+**5. Clone your work repo** into your `724` folder as `724-work`, the same way you cloned the course repo.
+
+**6. Copy this lab into your own repo.** Copy the `lab1` folder from `724-course/labs/` into `724-work/`. In the Terminal:
+
+``` bash
+cp -r 724-course/labs/lab1 724-work/lab1
+```
+
+On Windows PowerShell:
+
+``` powershell
+Copy-Item -Recurse 724-course\labs\lab1 724-work\lab1
+```
+
+This copy step is what keeps the two repositories separate. Because you never edit the course repo, `git pull` will always work cleanly for the rest of the term.
+
+**7. Work in `724-work`.** Open that folder in Positron. Everything you do for this lab happens there. Commit as you go:
+
+``` bash
+git add .
+git commit -m "Completed Lab 1 Part 1"
+git push
+```
+
+Write commit messages that mean something. "Completed Lab 1 Part 1" tells you what happened; "update" does not. Your commit history is a record of how you worked, so write it for your future self.
+
+One important reminder: **pushing to GitHub is not submitting.** Every lab is graded from the rendered PDF you upload to Canvas.
+
+## Meet Posit Assistant
+
+Positron includes an agentic, session-aware coding assistant called **Posit Assistant**. "Session-aware" means it can see what is actually loaded in your session: your data, your objects, your plots. That makes it far more useful than pasting code into a chatbot in a browser window, because it knows the shape of what you are working with.
+
+You will use it in every lab this semester. To open it, look for the assistant panel in Positron, or use the Command Palette and search for "assistant". You will need to supply your own API key, which we will cover in class.
+
+Here is the part that matters. Posit Assistant will write code that runs, looks right, and is sometimes wrong. It will sound exactly as confident when it is wrong as when it is right. That is the central problem of working with AI tools, and it is why this course grades your judgment rather than your recall.
+
+So the rhythm for every lab is:
+
+1.  **Explore.** Use your GenAI tools to form an initial interpretation.
+2.  **Specify.** Say what a correct result should look like. Predict a number.
+3.  **Generate.** Let Posit Assistant write the code.
+4.  **Verify.** Check the output against a reference, and against the other language.
+
+For Lab 1, most of the code is given to you, because the goal this week is getting your environment working. You will do one full generate-and-verify step at the end of Part 3, and one GenAI exploration in Part 5. From Lab 2 onward, this rhythm becomes the normal way you work.
+
+## Viewing and Selecting Language Interpreters
+
+To the left your new Project name, you will also see another great advantage of Positron. You will see the "Interpreter" window and a dropdown box. You will see the currently active langauge visible in the window. If you select the dropdown menu, you will see all the relevant languages Positron has found (this is why it is important to make sure your R and Python languages are loaded first). Once the Interpreter window is open, if the language is on you will see a green dot to the left of the language. If not, you may click the button to "turn on" the language. For Python, you may also click on the three dots (elipses) and then you will see all of the Python environments available to you (including those you have created within Anaconda Navigator). This approach allows you to very easily move between Python environments, and to be very clear about in which environment your Python code will be executed. This is a major benefit of Positron over RStudio. This is so important, because for whichever language you are using, it is important to always know in which specific environment you are working at any time. This is particularly important because whatever commands you type into the console will be executed for that specific environment, and not for any others. Meaning, if you install a package in a particular environment, that package will be available in that environment and not in any others. This is frequently the cause of many errors in your coding when you are asking for packages that are not available. We will discuss finding and installing packages in the next section. Finally, when you are in the Console, if you see a single greater than sign ">", you are working in R, and if you see triple greater than signs ">>>" you are working in Python.
+
+
+## Finding and Installing Packages in R and Python
+
+R and Python are both open-source programming languages. R is specifically designed for statistical analysis and data visualization, while Python is a general-purpose programming language that is widely used in data science and machine learning. The "base" installation of both languages is powerful; but both languages also have a large number of **packages** (also known as libraries) available that extend their functionality and make it easier to perform complex data analysis tasks. Packages are collections of functions that extend the functionality of R and Python, and frequently include sample data as well. These packages are developed by the global community of R and Python users and are freely available for download from online repositories.
+
+One way of finding R packages is through R Task Views, available at: [CRAN R Task Views](https://cran.r-project.org/web/views/). Here, you are able to see a long listing of data analytics topics (e.g. Bayesian inference, Databases, Machine Learning, Missing Data, Time Series). In Python, you can find packages on the Python Package Index (PyPI), available at: [PyPI](https://pypi.org/). These package names are often descriptive of their functionality, so you can search for packages that meet your needs by browsing these repositories. Package names are also case sensitive, as is the case with function names and most of the code you will write in R and Python. So, when you install a package, you must use the correct capitalization.
+
+Once you know the name of the package you would like to install you may go to the console. If you are installing an R package, at the > prompt, you would use the install.packages("PackageName"). 
+
+```r 
+install.packages("PackageName")
+```
+
+In Python, you may not install packages from the >>> prompt (you may do so from the terminal, also known as the Command Line Interface (CLI) and you will eventually want to get comfortable using the terminal/CLI). This limitation is one reason I am recommending you install and manage Python packages via Anaconda Navigator. I will explain later how to install Python packages via Anaconda Navigator.
+
+One important note here, please keep in mind that with all packages in both R and Python you need to first "install" them, and later "load" or "import" them when you need to use that particular package.
+
+If you would like to see all the packages you have installed, you may submit the following commands from within a R code chunk.
+
+```r 
+installed.packages()[, "Package"]
+```
+
+```{r}
+#| label: list-installed-packages
+#| include: false
+installed.packages()[, "Package"]
+```
+
+Many R packages include one or more vignettes, which are documents that provide guidance on how to use that package, including the functions and data that may be included with that package. If you want to see a list of vignettes for a specific package, you may use the following function within an R code chunk.
+
+```r
+browseVignettes()
+```
+
+If you know which package you are intested in, and would like to see if it has a vignette, you may use the following function.
+
+```r
+vignette(package = "PackageName")
+```
+
+Once you know the name of the specific package you would like to review, you may use the following function.
+
+```r
+vignette("vignette_name", package = "your_package_name")
+```
+
+Let's start with installing a package that will extend the capabilities of Base R. To install R packages you will use the R command prompt ">" in the Console and type the `install.packages()` function. With the parentheses of a function you need to add an "argument". In thise case, the argument would be the name of the package. 
+
+One package we will use frequently is the text mining package called "tm" for Text Mining. This is an older ecosystem for text mining, but it is still very valuable, and you will need to use it. 
+
+For example, to install the  `tm` package via the console, you would run the following code in the R console (remember to enclose the name of the package in quotation marks). 
+
+```r
+install.packages("tm")
+```
+You will see R install this package, usually beginning with first trying to intall the package from CRAN (Comprehensive R Archive Network). You may use this approach to install any packages I recommend or that you would like to try.
+
+Since you only need to install the package once (until you update the package), when you are installing packages via a a Quarto document or script, you might want to "comment out" this line after you use it to install the needed packages (remember any line of text preceded with a \# will not be executed by R or Python.
+
+Again, remember "installing" a package is not the same as "loading" that package. You most make sure the package is loaded each time you want to use that package.
+
+Now, let's take this same approach to install the powerful `tidyverse` package, which will be your workhorse package for text mining in R. 
+
+```r
+install.packages("tidyverse")
+```
+
+In RStudio, if you wanted to use Python you had to use a package called Reticulate. In Positron, Reticulate is not required to run Python. However, if you want to enable seamless interaction between R and Python, including using objects created between languages, you will want to still install Reticulate. You can do this by typing the following command in the R console:
+
+``` r
+install.packages("reticulate")
+```
+Once you have installed these packages, you may load them by typing the following commands into the R console:
+
+``` r
+library(tm)
+library(tidyverse)
+library(reticulate)
+```
+
+Now, to install packages in Python, you will use the Anaconda Navigator, and we will install packages into specific environments. To do this, open the Anaconda Navigator and click on the "Environments" tab. Then, click on the specific Python environment you want to use. Generally, the recommendation is to not use the "base (root)" environment, but to create a new environment for each project you are working on. This way, you can install different versions of Python and different packages for each project. To create a new environment, click on the "Create" button, and then give your new environment a name. **For this course, please name your environment `itec724`.** The lab instructions and all of my example code assume that name, so using it means the setup chunks will work for you without modification. You are welcome to use a different name, but you will then need to change it wherever it appears. You can also choose the version of Python you want to use in this environment. Once you have created your new environment, you can click on the "Home" tab, and then select your new environment from the dropdown menu. Now that you have an environment for the Python portions of your project, you can install packages in that environment using either the GUI, or the command line. To install with the GUI, you may click on the "Not Installed" dropdown menu, and then type the name of the package you want to install in the search box. For example, to install the NLTK package (Natural Language Tool Kit), you would type "nltk" in the search box, and then click on the checkbox next to the package name. Finally, click on the "Apply" button to install the package.
+
+These are part of the key suite of packages that enable Python to focus on data science, and are frequently called the PyData stack.
+
+numpy
+pandas
+scipy
+matplotlib
+
+Please follow this approach to also install these packages.
+
+**Installing Packages in the Python CLI**
+
+If you would prefer to install Python packages via code, rather than using the GUI, you may do so, via the Terminal (also known as the Command Line Interface, or CLI). Howeve,r with Python, it is important to make sure you are installing that package into the environment you think you are. So once you are in the desired Python environment (and confirmed via the "Interpreter" button described above) you may take this approach, using the conda install command.
+
+``` bash
+conda install pandas
+```
+
+There are also several other well known Python intallation commands such as pip install and brew install. You would use them in the same way, with the name of the package following the install command.
+
+``` bash
+pip install
+```
+or
+
+``` bash
+brew install
+```
+
+However, it is generally best practice in Python is to try to stick with one installation approach. This helps Python to avoid conflicts and ensure consistency in your environments. Since we are using Anaconda Navigator, if you want to use a CLI, the conda install approach is best when possible.
+
+## Setting Up and Customizing Your First Quarto Document
+
+For this lab, you will be writing your code in a **Quarto** file within Positron. Quarto is an advanced notebook system that allows you to write in markdown, R, and Python (and other languages). You will be using Quarto to write a document that can include narrative content, as well as embedded R and Python code chunks within the document, and the output of those code chunks. This combination is called "Literate Programming." **Literate programming** is a programming paradigm introduced by Donald Knuth in the early 1980s. The concept emphasizes the idea that code should be written primarily for human understanding, with the computer’s ability to execute the code being secondary. In literate programming, a program is presented as a narrative or a detailed explanation of the logic, with code snippets interwoven throughout the text.
+
+**Steps to Set Up Quarto in Positron**
+
+1.  **Install the Quarto CLI:**
+
+    • You need to download and install the Quarto CLI from the Quarto website. This is the core tool that Quarto uses to render documents.
+
+    • **Download**: Go to the [Quarto website](https://quarto.org/docs/download/) and download the installer for your operating system (macOS, Windows, or Linux).
+
+    • **Install**: Follow the installation instructions provided on the website.
+
+2.  **Install the Quarto R Package:**
+
+    • After installing the Quarto CLI, you can install the Quarto R package using the following code in your R console:
+
+``` r
+install.packages("quarto")
+```
+
+Once you have installed the Quarto package, you can create a new Quarto document in Positron by clicking on the "Search" box, and click on the "Show and Run Commands" line. Once that box opens, begin typing Quarto: New Document, and you will see that command pop up. Select it, and a new Quarto document will be created. You can now begin creating your lab assignment in this Quarto document.
+
+**Modifying the Appearance of Your Quarto Document**
+
+You can customize the appearance of your Quarto document by modifying the YAML header at the top of the document. The YAML header is a block of text enclosed in three dashes (`---`) that contains metadata about the document, such as the title, author, and output format. YAML stands for either "yet another markup language" or "YAML Ain't Markup Language"). You can modify the YAML header to include information about your lab assignment, such as the title, author, and date. Below, please find the information I would like included in your YAML header.
+
+-   **title**: name it "Lab 1" and whatever else you would like
+
+-   **author**: add your name
+
+-   **date**: you may specify a date, use `yaml today`
+
+-   **format**: (add html and pdf).
+
+Read over the template information to get a feel for what needs to be included in an Quarto document. Remember, we can include R and Python code within our Quarto document. These code chunks allow us to include executable code, which means the code can actually be run within our Quarto document. A code chunk is made in three ways (listed from hardest to easiest):
+
+1.  Use the backtick key \` and add three backticks followed by a curly brace {. After the opening curlybrace add the language to use, in this case a lower case r or the word python. Then add a closing curly brace}. On the next line(s) type your r or python code. When finished, go to the next line and add three more backticks to close the code chunk. The code chunk will be clearly identifiable within your document.
+
+2.  Go to the search bar and select the Show and Run Commands line, and begin to type Quarto: Insert Code Cell. Once you select that, it will insert a code cell for the language interpreter you have active. If you want to make it a Python code chunk, just remove the "r" and replace it with "python".
+
+3.  The simplest method is to use the keyboard shortcut: Ctrl + Alt + I (Windows) or Cmd + Option + I (MacOS). 
+
+Once you know how to add a code chunk start working through the remaining lab instructions below.
+
+**Enabling Code Output in Assignments**
+
+In a Quarto document, you can decide whether or not to display the code that generated the output. For example, these lab instructions are generated from a Quarto document with the code hidden. The Quarto documents you develop for your lab assignments will need to have the code displayed. To accomplish this, you will need to have a statement in your YAML header that says:
+
+``` yaml
+execute: 
+  echo: true
+```
+
+This will allow your code to be displayed in your assignment.
+
+As an example, the following code is what I used to generate your lab instructions. You can edit, and use this sample code in your Quarto document to enable code output. Please remember to start and end the code block with three backticks (\`\`\`) to indicate that it is a code block. Also, please remember to change your `execute: echo:` statement to true (whereas mine is false).
+
+``` yaml
+title: "Lab 1: Hello World and Statistics: In R and Python"
+author: "Dr. Derrick L. Cogburn"
+date: today
+format: 
+  html:
+    self-contained: true
+    code-fold: true
+    code-tools: true
+  #pdf:
+   # titlepage: true
+    #toc: true
+    #toc-depth: 2
+execute:
+  freeze: false
+  echo: false
+editor: visual
+```
+
+In YAML, please pay particularly close attention to the indentation and spacing, as it is very important. For example, in the code above, html: and pdf: are indented two spaces from format: (as they are a subset of format); self-contained: true is a subset of html; freeze: false and echo: false are indented two spaces from execute: (as they are a subset of execute). You will see this pattern repeated throughout the YAML header, but also in much of the R and Python code you will write in Quarto (sometimes Positron will do this indentation for you as you code).
+
+## Writing Your First R Code in Quarto
+
+Now that you have set up your Quarto document, you can start writing R code in code chunks. Code chunks are blocks of code that are executed by the R interpreter and can be used to perform calculations, generate plots, and manipulate data. You can insert a code chunk by typing three backticks (\`\`\`) followed by the letter "r" in curly braces ({}) and then three more backticks.
+
+Before we start to write in R code, let's first test the R console. The R console is a place where you can type in R code and see the output. You can access the R console by clicking on the "Console" tab in Positron. Note, when you see only one \> (greater than) symbol, you know you are in the R Console; when you see three \>\>\> greater than symbols, you know you are in the Python Interpreter.
+
+**To demonstrate how this works, go to the R Console \> and type in 2+2. Then hit the return/enter key.**
+
+You should see the output "4" appear in the console. This is because R has calculated the sum of 2 and 2, and displayed the result in the console. You will also see a \[1\] before the number 4. This is the index of the output, and indicates that the number 4 is the first element in the output. We will talk much more about indexing later in the course.
+
+## Preparing Quarto to Render a PDF
+
+You are expected to submit your labs into Canvas as a rendered PDF file. Not only does this approach produce a beautiful lab document for you; it demonstrates to me that your code is running properly. Once you have the instructions for each lab, you will create a new Quarto file within Positron (following the instructions above) and then begin working on the lab.
+
+The YAML header at the top of your Quarto document declares **two** output formats, HTML and PDF. You do not need to comment either one out. You simply tell Quarto which one you want at the moment you render.
+
+While you are actively working on a lab, render to **HTML**. It is much faster, because producing a PDF runs the whole document through LaTeX every time. Save the PDF for when you are finished and ready to submit.
+
+There are two ways to choose a format.
+
+**From the Command Palette.** Open the Command Palette (the "Show and Run Commands" line) and type "Quarto: Render". You will see format-specific commands, including **Quarto: Render HTML** and **Quarto: Render PDF**. Choose the one you want. Note that the generic **Quarto: Render Document** command, and the keyboard shortcut, will render whichever format is listed **first** in your YAML header.
+
+**From the Terminal.** The `--to` option overrides the YAML:
+
+``` bash
+quarto render lab1_Instructions.qmd --to pdf
+quarto render lab1_Instructions.qmd --to html
+```
+
+Be aware that running `quarto render` with no `--to` option produces **every** format declared in your YAML, so it would build both the HTML and the PDF on each run.
+
+If you would rather have PDF be the default that the Render button produces, simply move the `pdf:` block above the `html:` block in your YAML header. Quarto uses the first format listed.
+
+However, before you can render your document as a PDF you first need to install some kind of LaTeX instance. LaTeX is pronounced either "lay-tech" or "lah-tech". It can sometimes be a bit of a headache to get it installed, but well worth it to be able to produce beautiful pdf renderings of your work.
+
+The highly recommended LaTex installation is the **tinytex** package (which will install the required LaTex infrastructure). Once the package is installed, tinytex itself needs to be installed in order to finalize your ability to knit to a pdf. Just a heads up, it installs quite a bit of related material. You would use two functions below (and you should only have to do this once):
+
+Before you can render a PDF from your Quarto document, you will need to install the `tinytex` package. You can do this by running the following code in your R console:
+
+``` r
+install.packages("tinytex")
+tinytex::install_tinytex()
+```
+
+Once `tinytex` is installed, test your PDF pipeline before you need it. Render this instruction file, or any small Quarto document, to PDF using one of the methods above. It is far better to discover a LaTeX problem now than at 11:00 p.m. on the night a lab is due.
+
+Whew, that was a lot. I know. But you only have to do these "setup" processes on your computer once usually. Now your programming environment should be all set up for the course.
+
+## If Something Goes Wrong
+
+Three problems account for most of what goes wrong in this first lab.
+
+**Python errors that mention numpy, pandas, or "unable to import required dependencies."** This almost always means your document is pointed at the wrong Python interpreter, not that your code is broken. Run `py_config()` in an R chunk and check that the `python:` line points inside your `itec724` environment. If it does not, fix the `use_condaenv()` call. If it does, then the packages are genuinely missing from that environment, and you should install them through Anaconda Navigator with `itec724` selected.
+
+**A package "is not available" even though you are sure you installed it.** You almost certainly installed it into a different environment. Packages live inside environments, not on your computer generally. Select `itec724` in Anaconda Navigator and check there.
+
+**Rendering to PDF fails with a LaTeX error.** You are missing the LaTeX installation. Run `install.packages("tinytex")` and then `tinytex::install_tinytex()` in the R console, as described above. While you are working through the lab, you may find it faster to render to HTML and only switch to PDF at the end.
+
+If none of these fixes it, do not spend an evening on it. Ask SmartText first, since it knows our course materials, then message me or Hope Mutema through Canvas Inbox.
+
+\*\*\* End of Pre-Lab \*\*\*
+
+# **Lab Instructions**
+
+There are five parts to this lab. **Labs are graded on best effort.** They are not expected to be perfect. You will receive full credit for a good faith effort, submitted on time as a rendered PDF in Canvas. Coding is not graded from memory, and you are never penalized for using AI assistance.
+
+Full credit does require attempting the R, Python, and GenAI portions of the lab. A lab that covers only one language, or that skips the GenAI section entirely, receives partial credit. This is not about volume. It is because running an analysis two ways, and comparing what a language model tells you against what your code actually produces, is the core verification skill this course is built on.
+
+Remember that the goal of each lab is to give you working code and techniques you can transfer to your own final project, so it benefits you to do as much as you can.
+
+The five parts to this lab are as follows:
+
+-   **Part 1: Hello World and Beyond:** This part will guide you through a basic understanding of writing code in R and Python using the Positron IDE.
+
+-   **Part 2: Statistical Analysis with R:** While we are focusing on text analytics in this class, R and Python both shine at traditional statistical analysis. In this second section of the lab, we will use some numerical datasets built into R to practice some common types of statistical analysis. As we do this, we will also introduce you to one of the R "ecosystems" that you will find extremely useful, the "tidyverse" developed by the company RStudio (now Posit), led by Chief Data Scientist Hadley Wickham.
+
+-   **Part 3: Basic Importing and Wrangling of Data in R:** Finally, let's take a look at a new way of importing data into R via the web, and using that data to build a multiple regression model. This data come from author Jared Lander in a dataset compiled from the NYC Open Data initiative.
+
+-   **Part 4: Hello World, Data, Statistics, and Beyond in Python:** In this part of the lab, we will focus on replicating many of the techniques we just covered, but doing them with the Python programming language. We will move from Hello World, to simple math, to installing and importing packages, then on to statistical analysis using the built-in California Housing and Iris datasets.
+
+-   **Part 5: Exploring with GenAI and Verifying with Code:** In this final part, you will ask a GenAI tool to describe a dataset you have already analyzed, and then check its claims against your own output. This is your first practice at the habit the whole course is built on.
+
+# Part 1: Hello World and Beyond
+
+## Issuing Interactive Commands in the R Console
+
+Over in the R Console in Positron, we are going to get R to print the text string "Hello World!" using the function print(). Functions in R are collections of tasks that have been bundled together to accomplish a specific goal. Packages generally contain lots of pre-developed functions, instructions, and sometimes data. You will even learn how to make and save your own functions. Each function has a "name" you use to call that function, followed by open and closed parentheses () within which you place the argument that particular function requires. So, in this case, the name of the function is "print" and to call the function you use the command: print(). Within the parentheses you put the argument, in this case, what you want to print. Don't forget text strings require single or double quotations marks, and are case sensitive (as is most of R).
+
+Now use the print() function in the Positron R Console to print the text string: "Hello World!". Once you are successful, have it print the text string: "Hello Stats".
+
+You did it! Congratulations. You just wrote your first computer code in the R programming language for this course. That wasn't too painful was it?
+
+With your cursor in the R Console, use the up arrow to go back to the Hello World command and reissue that command with an exclamation mark after it. That feature can sometimes be very helpful to figure out where you are in a sequence of codes, or to make and explore small changes in your code.
+
+While this is fun, since you can't save your code in the Console you will want to move to coding in a way that lets you save your work. This could mean working in an R script or an RMarkdown document, but since we want to be as bilingual as possible (using R and Python), we will be working in Quarto documents.
+
+Go back to your Quarto document now. You should use the open spaces of your document for your narrative text, where you explain to yourself, me, and any other readers what you are doing.When you are ready to issue R or Python commands, you will put them within code chunks.
+
+Now, let's begin:
+
+Since we are using both R and Python in the same Quarto document, we need to tell the document which Python environment to use. We do this by loading the `reticulate` package and calling `use_condaenv()` inside an **R** code chunk. This must run before any Python chunk in your document, so keep it near the top.
+
+If you named your Anaconda environment `itec724` as recommended in the Pre-Lab, this chunk will work as written:
+
+```{r}
+#| label: setup-python-env
+library(reticulate)
+use_condaenv("itec724", required = TRUE)
+```
+
+If you gave your environment a different name, change `"itec724"` to your own environment name. Note that `use_condaenv()` expects the **name** of the environment, not a file path to a Python executable. If you want to point at a specific interpreter by its full path instead, use `use_python()` rather than `use_condaenv()`.
+
+Then, to confirm you are actually using the environment you intended, run `py_config()` in an R chunk.
+
+```{r}
+#| label: check-python-config
+py_config()
+```
+
+Look at the `python:` line in the output. It should point inside your `itec724` environment. This one-line check is worth doing every time you set up a new document, because pointing at the wrong interpreter is the single most common source of confusing Python errors in Quarto.
+
+Create an R Code chunk in your Quarto document and use the print() function to print the text string: "Hello World!" in the code chunk.
+
+Don't forget text strings require single or double quotations marks within the argument, and are case sensitive.
+
+Sample code is provided below:
+
+``` r
+print("Hello World!")
+```
+
+```{r}
+#| label: hello-world-r
+print("Hello World!")
+```
+
+To run the code in the code chunk, click on the Run Cell button in the top lect corner of the code chunk. You should see the output "Hello World!" appear in the Console. You may also highlight the code you want to run and press "Ctrl + Enter" (Windows) or "Cmd + Enter" (MacOS) on your keyboard.
+
+Give it a try!
+
+Now, create a second R Code chunk in your Quarto document and use the print() function to print the text string: "Hello Stats" in the code chunk. Sample code is provided below:
+
+``` r
+print("Hello Stats")
+```
+
+```{r}
+#| label: hello-stats-r
+print("Hello Stats")
+```
+
+## Adding "Comments" in Code
+
+As you code, there are frequently times when you have lines of code you don't want to execute, or you may want to write a note to yourself (or other developers). To do this, you may use commenting in your code. In R (and Python), the number sign/hashtag (#) allows you to "comment" in your code. Anything in a line in your code that comes after a \# will not be executed by R. So, you may use this commenting feature to write notes, or to organize your thoughts for what you plan to do next in the code (sometimes called pseudo code) that later you will go back and put in the actual code. It does not matter if you use one or more #s the effect is the same. So some coders will structure their commenting in unique ways. One key is to use commenting and other techniques to organize your code in a way that is most readable. In Quarto, we practice a style of coding called "literate programming": which is a way of writing code that is more like writing a story, with the addition of code chunks, and the output of your code.
+
+This concept is driven by the idea that you can write in natural language to express what you are trying to accomplish and then use "code chunks" to actually write and execute code and generate output. This is a powerful approach that can be used to create reports, presentations, and even books.
+
+In this style of coding, you will use #commenting less frequently, but you will use it to write notes to yourself and other developers (or as we did in our YAML to comment out the pdf output until we are ready to use that format). Once you learn how to use Quarto, you are not likely to use R Scripts, or even RMarkdown, as frequently.
+
+Now, let's code our Hello World in Python.
+
+Create an Python code chunk in your Quarto document and use the print() function to print the text string: "Hello World!" in the code chunk.
+
+Don't forget text strings require single or double quotations marks within the argument, and are case sensitive.
+
+Sample code is provided below:
+
+``` python
+print("Hello World!")
+print("Hello Stats")
+```
+
+```{python}
+#| label: comment-demo
+# Text following a hashtag is a comment and will not be executed
+print("Hello World!")
+print("Hello Stats!")
+```
+
+For now, we will explore the rest of the Python code examples in Part 4 of the lab. But if your Python "Hello World" worked, you should be good to go for Part 4. If not, you may have to skip the Python part for now.
+
+## Doing Simple Math Calculations
+
+To add two numbers together, use the + sign in your code. For example: 1+2
+
+Now, in a code chunk below, add the following numbers 1, 2, 3, 4, 5:
+
+```{r}
+#| label: simple-math-r
+1+2+3+4+5
+```
+
+## Creating and Using Vectors and Operations in R
+
+In a code chunk below, make your first vector of the same five numbers above, using the "c()" concatenate function.
+
+```{r}
+#| label: vector-concatenate
+c(1,2,3,4,5)
+```
+
+Now, use the sequence operator ":" to list all the numbers 1-5.
+
+```{r}
+#| label: vector-colon
+1:5
+```
+
+Now, use the sequence operator as an argument in a new function called sum() to combine the numbers 1-5.
+
+```{r}
+#| label: vector-sum
+sum(1:5)
+```
+
+## Storing and Calculating Values in R
+
+Use the assignment operator, which is a less than symbol followed by a hyphen "\<-", to create an object named x (lowercase) that contains the integers between 1 and 5). You would first type the name of the object you are creating, x, then use the assignment operator \<=, and then add the value you are assigning to the object you created, 1:5. The finished product looks like this: x \<- 1:5
+
+```{r}
+#| label: assign-x
+x <- 1:5
+```
+
+```{r}
+#| label: assign-x-repeat
+x <- 1:5
+```
+
+Now use the assignment operator and the instructions above to create a new object named y that contains the value 10.
+
+```{r}
+#| label: assign-y
+y <- 10
+```
+
+Now, use the plus sign + to add the values of x and y.
+
+```{r}
+#| label: add-x-y
+x+y
+```
+
+Now create a new object called z and assign it the value of x and y.
+
+```{r}
+#| label: assign-z
+z <- x+y
+```
+
+Now, print the value of z. To do this, just type in z (case sensitive).
+
+```{r}
+#| label: print-z
+z
+```
+
+Now, assign the text value Hello to an object named h. Then, print the object h. Remember to use quotation marks around your string.
+
+```{r}
+#| label: assign-character
+h <- "Hello"
+
+h
+```
+
+Now use the concatenate function, c(), to combine two text strings, 1. Hello and 2. World! into a new object called hw
+
+```{r}
+#| label: character-vector
+hw <- c("Hello","World!")
+```
+
+Now using the print() and paste() functions, print your hw object to the screen in two ways.
+
+```{r}
+#| label: print-character-vector
+print(hw)
+paste("Hello","World!")
+
+```
+
+## Navigating the Positron Workspace
+
+Review all the objects you have created so far using ls(), the list objects function. You may also click on and open the "Variables" window within Postron.
+
+```{r}
+#| label: list-objects
+ls()
+```
+
+Now remove the specific variable "z" from your Positron  variables environment using rm(), remove objects function.
+
+```{r}
+#| label: remove-object
+rm(z)
+```
+
+With the object z removed, now use the ls() function again, and confirm the z that was there previously, is no longer there.
+
+```{r}
+#| label: list-objects-after-rm
+ls()
+```
+
+## More Practice Vectorizing in R
+
+Create a vector called baskets.of.granny, containing the combined integers as follows: 12,4,4,6,9,3 and then show what is contained in baskets.of.granny
+
+```{r}
+#| label: granny-baskets
+baskets.of.granny <- c(12,4,4,6,9,3)
+baskets.of.granny
+```
+
+Now, use sum() to add up the contents of baskets.of.granny:
+
+```{r}
+#| label: granny-baskets-sum
+sum(baskets.of.granny)
+```
+
+Create two objects containing collections of text strings. Name object 1: firstnames (containing: John, Jacqueline, and Robert); and name objec 2: lastname (containing: Kennedy)
+
+```{r}
+#| label: firstnames-vector
+firstnames <- c("John","Jacqueline","Robert")
+lastname <- "Kennedy"
+```
+
+Now, using the paste function, paste(), combine and print your two text vectors firsnames and lastname and see what happens.
+
+```{r}
+#| label: paste-names
+paste(firstnames,lastname)
+```
+
+## Combining Vectors of Unequal Length
+
+Create a new vector called lastnames containing the text strings Kennedy and Kennedy-Onassis; and then ask R to combine your firstnames object with your new lastnames using the concatenate function. Then use the paste function to display the firstnames and lastnames.
+
+```{r}
+#| label: unequal-length-vectors
+lastnames <- c("Kennedy","Kennedy-Onnasis")
+
+paste(firstnames, lastnames)
+```
+
+# Part 2: Statistical Analysis with R
+
+The R language was designed to focus on data science and analytics. Python is a multipurpose language, that has been used extensively for data science and analytics. While we are focusing on text analytics in this class, R absolutely shines at traditional statistical analysis as well. In this second section of the lab, we will use some numerical datasets built into R to practice some common types of statistical analysis. As we do this, we will also introduce you to one of the R "ecosystems" that you will find more useful, the "tidyverse" developed by the company RStudio (now Positron), led by Hadley Wickham. The tidyverse is incredibly powerful for data analytics, and you will be pleased to know it has a text mining ecosystem we will be using called **tidytext**.
+
+To begin, we will need to load the tidyverse. However, before you can load the tidyverse and all the packages that come along with it, you will need to make sure they are installed. You only need to **install** packages once, but they need to be **loaded** in each R session before they are available for you to use. This is a common source of errors when you try to call a function that is included in a package that is not loaded. We will then introduce you to ggplot2 - the Grammar of Graphics - to visualize our results.
+
+## Install and Load the tidyverse
+
+Using the install.packages() function, install the tidyverse. Once the package is installed, please comment out the install.packages() line so that R does not re-install the tidyverse each time (which is unnecessary). Once the tidyverse is installed, please use the function library() to load all the packages (aka libraries) associated with the tidyverse. You will notice that it gives you information about which packages are loaded, their versions, and any conflicts between functions in those packages and BaseR or other packages.
+
+```{r}
+#| label: load-tidyverse
+#install.packages("tidyverse")
+library(tidyverse)
+```
+
+## Exploring and Plotting the mpg Dataset
+
+We will draw upon a dataset built into Base R called "mpg". mpg is a dataframe (a data structure closely resembling a typical spreadsheet) containing a collection of variables (in the columns) and observations (in the rows) about 38 models of cars, with data collected by the US Environmental Protection Agency (EPA).
+
+To take a quick look at the mpg dataframe. Since it is already loaded just call mpg. You will see it tells you the manufacturer, model, year, and several other variables related to the car's engine and fuel efficiency. It is always important to know what these variables represent (so if you don't have a data dictionary, you should explore any information you can to find out about what the data represents, how it was collected, etc.).
+
+```{r}
+#| label: view-mpg
+mpg
+```
+
+How would you learn more about this dataset? You could use the "?" as before and you will see the results in the "help" pane of Positron.
+
+```{r}
+#| label: help-mpg
+?mpg
+```
+
+Now, let's create our first ggplot (we will go into much more detail later about ggplot, so for now, just enjoy its elegance - smile). In your first graph, let's plot two variables from the mpg dataset, displ (for displacement); and hwy (for highway). Please put the variable displ on the x-axis and hwy variable on the y-axis
+
+With ggplot, we have to first use the function ggplot(), and as the argument tell it what dataset to use (in this case, data=mpg), followed by a +. Then, in the next line of the ggplot, tell it what type of plot to use, in this case a geom_point() function. And as the argument for that function, you provide a mapping and an aesthetic (with the x and y variables) by indicating mapping = aes(x=displ, y=hwy). The entire code chunk would look like the following:
+
+``` r
+ggplot(data = mpg) +
+  geom_point(mapping = aes(x=displ, y=hwy))
+```
+
+```{r}
+#| label: mpg-scatterplot
+ggplot(data = mpg) +
+  geom_point(mapping = aes(x=displ, y=hwy))
+```
+
+Can you interpret the result in this plot? What is the relationship between engine size (displ) and fuel deficiency (hwy)?
+
+Now, let's continue doing some exploratory data analysis (EDA) using the mpg dataset (there are many datasets built into R, try to recreate the plots with the dataset called diamonds). For this, we will use a boxplot that allows us to view a lot of information quickly.
+
+``` r
+ggplot(data = mpg, mapping = aes(x=class, y=hwy))+
+  geom_boxplot()
+```
+
+```{r}
+#| label: mpg-boxplot
+ggplot(data = mpg, mapping = aes(x=class, y=hwy))+
+  geom_boxplot()
+```
+
+How would you interpret this boxplot.
+
+## Computing Basic Statistics on the economics dataset
+
+Now, let's take a quick look at creating basic statistics (means, variance, correlations, and t-test). We will use a built in dataset called economics. Take a look at the economics dataset and use the ? to explore, including what variables are contained within the dataset.
+
+```{r}
+#| label: view-economics
+economics
+?economics
+```
+
+We can use the mean() function to examine the mean of any variable in the dataset. Within the argument of the mean function, we first give it the dataset, followed by a "\$" to indicate the column/variable within the dataset we would like to analyze. For this example, provide the mean of the unemploy variable within the economics dataset.
+
+``` r
+mean(economics$unemploy)
+```
+
+```{r}
+#| label: economics-mean
+
+mean(economics$unemploy)
+```
+
+```{r}
+#| label: economics-mean-repeat
+mean(economics$unemploy)
+```
+
+We can also use the var() function to examine the variance of any variable in the dataset. We would use a similiar argument as above by using the \$ to indicate which column/variable from within the dataset you would like to analyze.
+
+```{r}
+#| label: economics-variance
+var(economics$unemploy)
+```
+
+Please follow the same approach and use the sd() function to calculate the standard deviation for variables of interest.
+
+```{r}
+#| label: economics-sd
+sd(economics$unemploy)
+```
+
+Now, take the same approach and try to calculate other summary statistics, using the following functions: min(), max(), and median().
+
+We can also use the cor() function to calculate a correlation statistic for two variables. In this case, let's calculate the correlation statistic between the pce and psavert variables in the economics dataset. For this function, use the same structure for the argument in the cor() function by including both variables in the argument separated by a comma).
+
+``` r
+cor(economics$pce, economics$psavert)
+```
+
+```{r}
+#| label: economics-correlation
+cor(economics$pce, economics$psavert)
+```
+
+What is the correlation between these two variables? Is this a strong or weak correlation?
+
+## Conducting a t-test on the tips Dataset
+
+Now, let's look at a t-test, and we will switch to a dataset called tips. This dataset is contained within a package called reshape2. If you do not have this package installed, please install it now, and then load it. You will want to comment out the install.packages function after you install reshape2.
+
+```{r}
+#| label: load-reshape2
+#install.packages("reshape2")
+
+library(reshape2)
+```
+
+Let's now add this dataset into memory and take a quick look. We will do this by using the data() function, with the argument including the name of the dataset (tips), followed by a comma, and indication of the package from which the dataset comes from (tips, package="reshape2").
+
+``` r
+data(tips, package = "reshape2")
+```
+
+```{r}
+#| label: load-tips-data
+data(tips, package = "reshape2")
+
+head(tips)
+```
+
+We can complete a two sided t-test, we can use the t.test() function. The argument would include the specific variable to analyze, and use the alternative="two.sided" argument to indicated a two sided; and a mu statistic of 2.50. So the argument would look like the following (tips\$tip, alternative = "two.sided", mu=2.50):
+
+``` r
+t.test(tips$tip, alternative = "two.sided", mu=2.50)
+```
+
+```{r}
+#| label: tips-t-test
+t.test(tips$tip, alternative = "two.sided", mu=2.50)
+```
+
+How would we interpret these results?
+
+## Building a Linear Regression Model on the mpg Dataset
+
+Now, let's end this brief review of statistical analysis in R by taking a quick look at the "workhorse" of statistical analysis, the linear model, particularly regression models. We will return to the mpg dataset. Use the head() and tail() functions to take a quick look at the top six and last six rows of the dataset to remind ourselves of the variables included in the dataset.
+
+```{r}
+#| label: head-mpg
+head(mpg)
+tail(mpg)
+```
+
+Ask R to build a linear model where highway fuel efficiency is the response variable and engine size is the predictor variable. Here, we want to use ggplot to take the mpg dataset, and use the aes(x=displ, y=hwy) and to use the geom_point() visualization. Add labels of "Engine Size" for x axis; and "Highway Fuel Efficiency" for the y variable. It would look something like the following:
+
+``` r
+ggplot(mpg, aes(x=displ, y=hwy))+
+  geom_point()+
+  labs(x="Engine Size",y="Highway Fuel Efficiency")
+```
+
+```{r}
+#| label: mpg-displ-hwy-plot
+ggplot(mpg, aes(x=displ, y=hwy))+
+  geom_point()+
+  geom_smooth(method = "lm")+
+  labs(x="Engine Size",y="Highway Fuel Efficiency")
+
+```
+
+This model is regressing "Highway Fuel Efficiency" on "Engine Size". What would you do if you wanted to regress engine size on highway fuel efficiency?
+
+```{r}
+#| label: mpg-hwy-displ-plot
+ggplot(mpg, aes(x=hwy, y=displ))+
+  geom_point()+
+  geom_smooth(method = "lm")+
+  labs(x="Highway Fuel Efficiency",y="Engine Size")
+```
+
+While we see the regression line, it did not give us the results. To see those, we need to create an object to view. Let's create an object called fuelLM and store in it the results of conducting a regression using the lm() function. For the argument used in the lm() function, lets add: (displ\~hwy, data = mpg). Then review the fuelLM object.
+
+``` r
+fuelLM <- lm(displ~hwy, data = mpg)
+fuelLM
+```
+
+```{r}
+#| label: fuel-linear-model
+fuelLM <- lm(displ~hwy, data = mpg)
+fuelLM
+```
+
+And now, use the summary() function to produce a full summary of the linear regression model represented by the object fuelLM, adding the object to the argument.
+
+```{r}
+#| label: fuel-model-summary
+summary(fuelLM)
+```
+
+# Part 3: Basic Importing and Wrangling of Data in R
+
+## Importing Data from a Web-Based CSV File
+
+Finally, let's take a look at a new way of importing data into R via the web, and using that data to build a multiple regression model. This data come from author Jared Lander in a dataset compiled from the NYC Open Data initiative. Here, we create a new object called "housing" and read it into R with the read.table function. In addition to reading in this csv file (comma separated values) from a website into R, we tell it the values are separated by a comma ",", to keep the headers, but to not treat the text data as factors (this means it leaves the strings - text - as text and does not convert them to factors. Try the following code to read in the data.
+
+``` r
+housing  <- read.table(
+  "http://www.jaredlander.com/data/housing.csv", sep = ",", 
+  header = TRUE, stringsAsFactors = FALSE)
+```
+
+```{r}
+#| label: import-housing-data
+housing  <- read.table("http://www.jaredlander.com/data/housing.csv", sep = ",", header = TRUE, stringsAsFactors = FALSE)
+```
+
+## Inspecting and Cleaning the Data
+
+Now take a quick look at the head of the housing object.
+
+```{r}
+#| label: head-housing
+head(housing)
+```
+
+We can do a little cleaning of this dataset, by using names() function to rename some of the column names that are not very self-explanatory. Then take another look at the head of housing.
+
+``` r
+names(housing) <- c("Neighborhood", "Class", "Units", "YearBuilt", "SqFt", 
+  "Income", "IncomePer-SqFt", "Expense", "ExpensePerSqFt", "NetIncome", 
+  "Value", "ValuePerSqFt", "Boro")
+
+head(housing)
+```
+
+```{r}
+#| label: rename-housing-columns
+names(housing) <- c("Neighborhood", "Class", "Units", "YearBuilt", "SqFt", "Income", "IncomePer-SqFt", "Expense", "ExpensePerSqFt", "NetIncome", "Value", "ValuePerSqFt", "Boro")
+
+head(housing)
+```
+
+## Building a Linear Regression Model on the housing Dataset
+
+Now, let's us the lm() function to create a multiple linear regression model, with ValuePerSqFt regressed on Units, SqFt, and Boro using the housing data. In the argument you want to include (ValuePerSqFt \~ Units + SqFt + Boro, data = housing). Then use summary() function to look at the resulting coefficients.
+
+``` r
+house1 <- lm(ValuePerSqFt ~ Units + SqFt + Boro, data = housing)
+summary(house1)
+```
+
+```{r}
+#| label: housing-linear-model
+house1 <- lm(ValuePerSqFt ~ Units + SqFt + Boro, data = housing)
+summary(house1)
+```
+
+## Your First Generate-and-Verify Step
+
+You now have the `housing` data loaded and a regression model built. This is a good place to do one full cycle of the rhythm you will use for the rest of the semester.
+
+**Specify.** Before you generate anything, write down what you expect. You are going to ask for the average `ValuePerSqFt` for each borough in the `Boro` column. Answer these two questions in your Quarto document first:
+
+-   How many boroughs do you expect to see in the results?
+-   Which borough do you expect to have the highest average value per square foot?
+
+Writing the prediction down is the part people skip. It is also the only thing that makes a wrong answer visible, because a number with no expectation attached always looks plausible.
+
+**Generate.** Open Posit Assistant. Ask it to compute the mean `ValuePerSqFt` for each borough in the `housing` data frame, sorted from highest to lowest. Paste the code it gives you into the chunk below and run it.
+
+```{r}
+#| label: boro-means-generated
+# Your generated code here.
+```
+
+**Verify.** Now check the result, in three ways.
+
+1.  *Does it match your prediction?* If you expected Manhattan to lead by a wide margin, and it does, your intuition and your data agree. That is real evidence, not a formality.
+
+2.  *Is it structurally sensible?* Count the rows in the output. If a borough is missing, or an extra category appears, the code grouped on something other than what you intended. Look at the values themselves: are they dollar amounts in a plausible range for New York real estate, or are they suspiciously round, identical, or `NA`?
+
+3.  *Does it agree with the model you already ran?* Scroll back to the `summary(house1)` output. The regression included `Boro` as a predictor, so it estimated a coefficient for each borough relative to a baseline. The ordering of those coefficients should tell broadly the same story as the ordering of your group means. If the regression says one borough is the most valuable and your means say a different one is, one of the two is wrong, and you need to find out which before you would ever report either.
+
+That third check is the most important one, and it is worth naming what it is. You are comparing two independent routes to the same underlying question. When they agree, your confidence should go up. When they disagree, you have found something, and the finding is more valuable than either number by itself.
+
+Write one or two sentences in your Quarto document recording what you predicted, what you got, and whether the three checks agreed.
+
+There are many, many more statistical techniques you can utilize in R. Some of these include: ANOVA, multiple regression, generalized linear models, including logistic regression and Poisson regression, survival analysis, generalized additive models, decision trees, boosted trees, random forests, time series, and many more. Given the size of the #RStats community, you are likely to find code and packages to be able to achieve almost any statistical technique you would like using R.
+
+Now, on to Python!
+
+# Part 4: Hello World, Data, Statistics, and Beyond in Python
+
+Now, we can take a look at importing data into Python and using that data to build a regression model.
+
+While the R programming language was designed to focus on data analytics, Python is a multipurpose programming language. It can be used for data analytics, but it can also be used for web development, game development, and many other purposes. Like R, Python has a number of libraries (packages) that extend its capabilities, and make it a powerful tool for data analytics. In this section, we will introduce you to the Pandas library, which is a package for data analytics in Python. We will also introduce you to the Seaborn library, which is a package for data visualization in Python. Finally, we will introduce you to the Statsmodels library, which is a package for statistical analysis in Python. Also in this class, we will introduce you to the NLTK library, which is a powerful tool for text analytics in Python. As we get to some of the more advanced text analytics techniques, we will also introduce you to the Gensim library, which is a package for topic modeling in Python, and several others for machine learning such as tensorflow and scikit-learn. As a reminder, like in R, Python packages have to first be installed, and then when you need them, loaded or "imported" to make them ready for you to use.
+
+## Hello World in Python
+
+Create a Python code chunk below. Remember, there are multiple ways to create a code chunk. You may manually put in the three back ticks, and add the word python between the curly braces; then end the code chunk with three more back ticks.
+
+Now, using the print() function in a code chunk below, get Python to print the phrase "Hello World!" and then the phrase "Hello Stats!". Add an initial comment to demonstrate how to comment in your code. Remember, in Python, you use the hashtag (#) to comment in your code. Anything after the hashtag will not be run as code. Also remember, like in R, text strings need to be enclosed in single or double quotation marks.
+
+``` python
+# This comment will not be printed.
+print("Hello World!")
+print("Hello Stats!")
+```
+
+```{python}
+#| label: python-comment-demo
+# This comment will not be printed.
+print("Hello World!")
+print("Hello Stats!")
+```
+
+In Python, the print function will combine two text strings, separated by a comma, try: 1. "Hello" and 2. "World!".
+
+```{python}
+#| label: hello-world-python
+print("Hello","World!")
+```
+
+## Doing Simple Math Calculations in Python
+
+To add two numbers together, use the + sign in your code. For example: 1+2
+
+Now, in a Python code chunk below, add the following numbers 1, 2, 3, 4, 5:
+
+```{python}
+#| label: simple-math-python
+1+2+3+4+5
+```
+
+## Installing Packages/Libraries into Python
+
+Most data scientists using Python will begin almost all of their projects by importing a number of regularly used data science packages. These packages include numpy, pandas, matplotlib, seaborn, and statsmodels. pandas is a package for data manipulation and analysis. matplotlib is a package for data visualization. seaborn is a package for data visualization. statsmodels is a package for statistical analysis. numpy is a package for scientific computing.
+
+We will also import the os package, which is a package that allows you to interact with your operating system. Finally, we will import the requests package, which is a package that allows you to interact with the web. You may enter this code in the Python console you opened in Anaconda Navigator.
+
+Remember, like in R, before importing a package in Python, you must first install that package. That installation, using the Python CLI, usually only has to be done once (until the package is updated). After that, you can import the package as many times as you like.
+
+In Python, there are a number of ways to install packages. The route you take is up to you. However, for now, if you are using the Anaconda distribution of Python, I recommend you install the packages using the Anaconda Navigator. You would select the specific environment in which you are working, then select the "Not Installed" option from the dropdown menu, then search for the package you would like to install, then select the package, then select the "Apply" button.
+
+If you prefer to install packages via the command line interface, you can use the conda install command. You can install a package using the following code structure: conda install package_name. For example, to install the numpy package, you would enter
+
+``` python
+conda install numpy
+```
+
+Using conda install, you may also choose to download from a specific "channel". A channel is a location where packages are stored, and there are a number of channels available (some from specific communities). For example, to install the numpy package from the "conda-forge" channel, you would enter conda install -c conda-forge numpy. Finally, you can install packages using the pip install command. For example, to install the numpy package, you would enter pip install numpy.
+
+## Importing Packages/Libraries into Python
+
+Once these packages are installed, you may import them into Python using the following structure, import package-name. So, to import the numpy package you just installed, you would use
+
+``` python
+import numpy
+```
+
+``` python
+import numpy
+```
+
+You may enter this code in the Python console. This is the case for each of the Python code chunks below.
+
+Frequently, when Python developers import a package, they will do so using "as" and give the package a sort of "nickname". The reason for importing these packages with the "as" statement is to allow you to refer to the package by this shorter nickname (what some analysts call an "alias". Many of these aliases have become standardized in the Python community. Most of these nicknames have been standardized within the Python community. For example, numpy is usually imported as np. So, when writing your code, instead of typing numpy, you may type np.
+
+The following are the standard aliases for the packages we are importing:
+
+``` python
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+import statsmodels.api as sm
+```
+
+Give that a try in a code chunk below, and import each of these key packages and assign them their common aliases. If you get any errors here, work to interpret them, but it is likely that you have not yet installed these packages, or you have installed them into a different Python environment (and you will need to make sure your Quarto document is pointed at that specific environment). One thing I like about Positron as an IDE is that once imported, the "Environment" pane shows the aliases and package names, just in case you forget.
+
+```{python}
+#| label: import-python-packages
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+import statsmodels.api as sm
+```
+
+Once you have these libraries (aka packages) installed, if you wish, you may use the "from" command to import speific "modules" from a library. For example, you may import the pyplot module from the matplotlib library using the following code:
+
+from matplotlib import pyplot as plt from statsmodels.formula.api import ols
+
+``` python
+from matplotlib import pyplot as plt
+```
+
+```{python}
+#| label: import-matplotlib
+from matplotlib import pyplot as plt
+```
+
+``` python
+from statsmodels.formula.api import ols
+```
+
+```{python}
+#| label: import-statsmodels
+from statsmodels.formula.api import ols
+```
+
+## Accessing a Built-In Dataset with Python: California Housing
+
+Python and its various packages include many built-in datasets. Most beginning data scientists use these built-in datasets to learn and practice. California Housing dataset, it comes from the sklearn library. In order to work with a dataset, we want to provide access to it in the local environment. To access the California Housing dataset, you may use the following code:
+
+``` python
+from sklearn.datasets import fetch_california_housing
+housing = fetch_california_housing()
+```
+
+```{python}
+#| label: import-sklearn
+import sklearn
+from sklearn.datasets import fetch_california_housing
+housing = fetch_california_housing()
+```
+
+Now, we can explore this dataset. Try the following code:
+
+``` python
+X,y = housing.data, housing.target
+print("The size of the dataset is {}".format(X.shape))
+print("The names of the data columns are {}", housing.feature_names)
+```
+
+```{python}
+#| label: california-housing-xy
+X,y = housing.data, housing.target
+print("The size of the dataset is {}".format(X.shape))
+print("The names of the data columns are {}", housing.feature_names)
+```
+
+Let's learn a little more about this dataset. The following code will use the keys() function to display a list of keys that you can use to access data within the housing datset. Try the following code:
+
+``` python
+print(housing.keys())
+```
+
+```{python}
+#| label: california-housing-keys
+print(housing.keys())
+```
+
+This approach shows us that the housing dataset is a dictionary with 5 keys. Please remember this Python term "dictionary" refers to a data structure, and is different from how we use the term dictionary in R. A Python dictionary is a data structure that contains key-value pairs. From these five keys, we can access the data, the target, the feature_names, the DESCR, and the filename. We will use the data and target keys to access the data and target variables in the housing dataset.
+
+We have the housing dataset, lets perform a linear regression.
+
+While Python is a general purpose programming language, it is also excellent for statistical analysis. In this section, we will use the linear_model function from the sklearn package to perform a linear regression. We will use the housing dataset we loaded above. Try the following code:
+
+``` python
+from sklearn.linear_model import LinearRegression
+hypothesis = LinearRegression()
+hypothesis.fit(X,y)
+```
+
+```{python}
+#| label: california-linear-model
+from sklearn.linear_model import LinearRegression
+hypothesis = LinearRegression()
+hypothesis.fit(X,y)
+```
+
+Now, let's view the results of the linear regression. Try the following code:
+
+``` python
+print(hypothesis.coef_)
+```
+
+```{python}
+#| label: california-coefficients
+print(hypothesis.coef_)
+```
+
+## Accessing and Exploring Another Built-in Dataset in Python: Iris
+
+Another popular built-in dataset is Iris. This dataset is also available in the sklearn library. The Iris dataset is a classic dataset in machine learning and statistics. It is used for classification and contains information about the sepal length, sepal width, petal length, petal width of 150 Iris flowers of three different species. The three species are Iris setosa, Iris versicolor, and Iris virginica. The dataset contains 50 observations of each species. The dataset is often used to demonstrate classification techniques in machine learning. The dataset is also often used to demonstrate data visualization techniques in statistics.
+
+To access the iris dataset, you may use the following Python code:
+
+``` python
+from sklearn import datasets
+iris = datasets.load_iris()
+```
+
+```{python}
+#| label: load-iris-data
+from sklearn import datasets
+iris = datasets.load_iris()
+```
+
+The iris dataset is a dictionary. This means it is a collection of key-value pairs. To see the values in the dictionary, you may use the following code:
+
+``` python
+iris.keys()
+```
+
+```{python}
+#| label: iris-keys
+iris.keys()
+```
+
+To see the values associated with a key, you may use the following code:
+
+``` python
+iris['data']
+```
+
+```{python}
+#| label: iris-data-values
+iris['data']
+```
+
+Exploring the Iris Dataset
+
+We will now explore the iris dataset. First, we will convert the dataset into a pandas dataframe. To do this, we will use the following code. You may enter this code in the Python console.
+
+Converting to DataFrame, try the following code:
+
+``` python
+iris_df = pd.DataFrame(iris.data, columns=iris.feature_names)
+iris_df['species'] = pd.Categorical.from_codes(iris.target, iris.target_names)
+```
+
+```{python}
+#| label: iris-dataframe
+iris_df = pd.DataFrame(iris.data, columns=iris.feature_names)
+iris_df['species'] = pd.Categorical.from_codes(iris.target, iris.target_names)
+```
+
+Now, let's display the first few rows of the dataset using the head() function. Try the following code:
+
+``` python
+print(iris_df.head())
+```
+
+```{python}
+#| label: iris-head
+print(iris_df.head())
+```
+
+Show summary statistics of the dataset using the describe() function. Try the following code:
+
+``` python
+print(iris_df.describe())
+```
+
+```{python}
+#| label: iris-describe
+print(iris_df.describe())
+```
+
+Now, we will demonstrate a few Data Visualizations of the iris dataset using the Seaborn library.
+
+Histogram of each feature (Sepal Length, Sepal Width, Petal Length, Petal Width). Try the following code:
+
+``` python
+iris_df.hist(edgecolor='black', linewidth=1.2, figsize=(12, 8)) plt.show()
+```
+
+```{python}
+#| label: iris-histograms
+iris_df.hist(edgecolor='black', linewidth=1.2, figsize=(12, 8))
+plt.show()
+```
+
+Scatter plot (Sepal Length vs Sepal Width). Try the following code:
+
+``` python
+sns.scatterplot(x='sepal length (cm)', y='sepal width (cm)', 
+hue='species', data=iris_df) plt.savefig('iris_scatter.png') 
+plt.show()
+```
+
+```{python}
+#| label: iris-scatterplot
+sns.scatterplot(x='sepal length (cm)', y='sepal width (cm)', hue='species', data=iris_df)
+plt.savefig('iris_scatter.png')
+plt.show()
+```
+
+If Positron is having problems displaying the image, you may use the following R code to display the image.
+
+``` r
+library(png)
+img <- readPNG("iris_scatter.png")
+grid::grid.raster(img)
+```
+
+```{r}
+#| label: display-iris-image
+library(png)
+img <- readPNG("iris_scatter.png")
+grid::grid.raster(img)
+```
+
+Basic Data Preprocessing
+
+In this dataset, preprocessing might be minimal as the dataset is fairly clean. For demonstration, here's a simple standardization, although it's not needed for some models. Try the following code:
+
+``` python
+from sklearn.preprocessing import StandardScaler scaler = StandardScaler() 
+iris_scaled = scaler.fit_transform(iris_df.iloc\[:, :-1\])
+```
+
+```{python}
+#| label: iris-scale-features
+from sklearn.preprocessing import StandardScaler
+scaler = StandardScaler()
+iris_scaled = scaler.fit_transform(iris_df.iloc[:, :-1])
+```
+
+Training a Simple Model
+
+Now, we will train a simple Logistic Regression model on the dataset. We will use the scaled data from the previous step. We will also split the dataset into training and testing sets. Try the following code:
+
+``` python
+from sklearn.model_selection import train_test_split
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score
+```
+
+```{python}
+#| label: import-train-test-split
+from sklearn.model_selection import train_test_split
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score
+```
+
+Splitting the dataset into the Training set and Test set. Try the following code:
+
+``` python
+X_train, X_test, y_train, y_test = train_test_split(iris_scaled, iris.target, 
+test_size=0.3, random_state=42)
+```
+
+```{python}
+#| label: iris-train-test-split
+X_train, X_test, y_train, y_test = train_test_split(iris_scaled, iris.target,
+  test_size=0.3, random_state=42)
+```
+
+Model Training and Fitting. Try the following code:
+
+``` python
+model = LogisticRegression() model.fit(X_train, y_train)
+```
+
+```{python}
+#| label: iris-logistic-model
+model = LogisticRegression()
+model.fit(X_train, y_train)
+```
+
+Predicting the Test set results. Try the following code:
+
+``` python
+y_pred = model.predict(X_test)
+```
+
+```{python}
+#| label: iris-predictions
+y_pred = model.predict(X_test)
+```
+
+Calculating the accuracy of the model. Try the following code:
+
+``` python
+accuracy = accuracy_score(y_test, y_pred) print(f'Accuracy: {accuracy:.2f}')
+```
+
+```{python}
+#| label: iris-accuracy
+accuracy = accuracy_score(y_test, y_pred)
+print(f'Accuracy: {accuracy:.2f}')
+```
+
+While Python was not developed specifically for data science and statistical analysis, you can see that it is a powerful tool for these purposes. In this lab, we have demonstrated how to access a built-in dataset, how to perform basic data exploration, and how to perform a linear regression. In the next lab, we will learn how to access and explore a dataset from a CSV file.
+
+# Part 5: Exploring with GenAI and Verifying with Code
+
+You have now analyzed the Iris dataset in Python. In this last part of the lab, you will do the reverse of what you just did: instead of writing code and then interpreting the result, you will start with what a language model tells you and then check it.
+
+This is the "explore first, then verify" rhythm described at the start of the lab, and it is how every lab from here forward will work.
+
+Use any GenAI tool you like for these exercises: ChatGPT, Claude, Gemini, Perplexity, or SmartText. For each one, record in your Quarto document **the prompt you used, which model and version you used, the date, and the output you received.** Keeping that record is a habit worth building now, because it is part of the MVP standard for your final project.
+
+## Exercise 1: Ask for a Description
+
+Ask your GenAI tool to describe the Iris dataset: how many observations it contains, how many species, how many observations per species, and what the four measured features are.
+
+Now verify every claim against your own session. You already have `iris_df` loaded. These will tell you:
+
+``` python
+iris_df.shape
+iris_df['species'].value_counts()
+iris_df.columns
+```
+
+```{python}
+#| label: verify-iris-shape
+iris_df.shape
+```
+
+```{python}
+#| label: verify-iris-species-counts
+iris_df['species'].value_counts()
+```
+
+```{python}
+#| label: verify-iris-columns
+iris_df.columns
+```
+
+Iris is one of the most widely discussed datasets in the history of statistics, so the model will almost certainly get this right. Note that result honestly. Verification is not an exercise in catching the machine out; it is the practice of not knowing whether a claim is true until you have checked it.
+
+## Exercise 2: Ask for Something Specific
+
+Now ask for something narrower: the mean petal length for each of the three species, to two decimal places.
+
+Before you run anything, predict. You have already seen this data. Which species do you expect to have the shortest petals?
+
+Then compute it yourself:
+
+``` python
+iris_df.groupby('species', observed=True)['petal length (cm)'].mean().round(2)
+```
+
+```{python}
+#| label: verify-petal-length-means
+iris_df.groupby('species', observed=True)['petal length (cm)'].mean().round(2)
+```
+
+Compare the three values to what the model told you. Do they match exactly, approximately, or not at all?
+
+If they match, ask yourself how the model knew. It did not run any code. It reproduced numbers it had encountered in its training data, which works for a famous dataset and will not work for the corpus you collect for your own project. That is the real lesson of this exercise.
+
+## Exercise 3: Reflect
+
+Write a short paragraph in your Quarto document addressing these questions:
+
+-   Where did the GenAI output agree with your own results, and where did it differ?
+-   If you had not checked, which claims would you have accepted without hesitation?
+-   In Exercise 2, the model produced specific numbers without executing any code. What does that tell you about when to trust this kind of output, and when to insist on running the analysis yourself?
+
+There is no right answer here. The point is to notice how convincing fluent output is, and to build the reflex of checking before you rely on it.
+
+# End of Lab!
+
+Now, remember to render your Quarto document to a PDF and then submit it into Canvas.
+
+Two last steps before you are finished:
+
+1.  **Submit to Canvas.** The rendered PDF is what gets graded. Pushing to GitHub does not submit your lab.
+
+2.  **Commit and push your work.** From your `724-work` folder:
+
+``` bash
+git add .
+git commit -m "Completed Lab 1"
+git push
+```
+
+Your repository is where your work accumulates across the semester. By December it will be the raw material you draw on when you build your curated public project repository.
+
+If anything in the setup did not work, do not spend an evening stuck on it. Ask SmartText first, then message me or Hope Mutema through Canvas Inbox. 
+
+Make sure to include all the code and output.

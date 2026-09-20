@@ -1,0 +1,430 @@
+---
+title: "Lab 1: Hello World"
+author: Kaitlyn King
+date: 2026-09-20
+format: 
+    html:
+        self-contained: true
+        code-fold: true
+        code-tools: true
+    #pdf:
+        #titlepage: true
+        #toc: true
+        #toc-depth: 2
+execute:
+    freeze: false
+    echo: true
+    editor: visual
+---
+
+```{r}
+#Part 1
+#install.packages("reticulate") #reticulate package loading
+library(reticulate)
+
+use_condaenv("itec724")
+py_config()
+
+print("Hello World!")
+print("Hello Stats")
+
+
+```
+
+```{python}
+print('Hello World!') #print test
+print('Hello Stats')
+```
+
+```{python}
+1+2
+1+2+3+4+5
+```
+
+```{r}
+c(1, 2, 3, 4, 5)
+1:5
+sum(1:5)
+
+x <- 1:5
+y <- 10
+
+x+y
+
+z <- x+y
+z
+
+h <- "Hello"
+h
+
+hw <- c("Hello", "World!")
+hw
+print(hw)
+paste(hw)
+
+ls()
+rm(z)
+ls()
+
+baskets.of.granny <- c(12, 4, 4, 6, 9, 3)
+baskets.of.granny
+
+sum(baskets.of.granny) #sum = 38
+
+firstnames <- c("John", "Jacqueline", "Robert")
+lastname <- ("Kennedy")
+paste(firstnames, lastname)
+lastnames <- c("Kennedy", "Kennedy-Onnasis")
+c(firstnames, lastnames)
+paste(firstnames, lastnames)
+```
+
+```{r}
+#Part 2
+#install.packages("tidyverse")
+library(tidyverse)
+library(dplyr)
+library(forcats)
+library(ggplot2)
+library(lubridate)
+library(purrr)
+library(readr)
+library(stringr)
+library(tibble)
+library(tidyr)
+
+#mpg dataset exploration
+mpg
+?mpg
+
+ggplot(data = mpg) +
+    geom_point(mapping = aes(x=displ, y=hwy))
+
+#What is the relationship between engine size and fuel deficiency? 
+#As engine size increases, fuel deficiency decreases
+
+ggplot(data = mpg, mapping = aes(x=class, y=hwy)) +
+    geom_boxplot()
+
+#How would you interpret this boxplot?
+#Overall, pickup and suv have lowest fuel deficiency; company and subcompact have highest
+
+#economics dataset exploration
+economics
+?economics
+
+mean(economics$unemploy) #mean = 7771.31
+var(economics$unemploy) #variance = 6979948
+sd(economics$unemploy) #sd = 2641.959
+min(economics$unemploy) #min = 2645
+max(economics$unemploy) #max = 15352
+median(economics$unemploy) #median = 7494
+
+cor(economics$pce, economics$psavert) #cor = -0.7928546
+
+#What is the correlation between these two variables? Is this a strong or weak correlation? 
+#Strong negative correlation; As pce goes up, psavert tends to go down sharply and vice versa
+
+#tips t-test
+library(reshape2)
+
+tips
+data(tips, package = 'reshape2')
+
+t.test(tips$tip, alternative = 'two.sided', mu=2.50)
+#t = 5.6253, df = 243, p-value = 5.08e-08
+#alternative hypothesis: true mean is not equal to 2.5
+#95 percent confidence interval:
+# 2.823799 3.172758
+#sample estimates:
+#mean of x 
+# 2.998279 
+
+#How would we interpret these results?
+#Reject null hypothesis (as p-value is lower than standard threshold) and conclude that the true average tip is significantly higher than $2.50
+
+#mpg dataset lr model
+head(mpg)
+tail(mpg)
+
+ggplot(mpg, aes(x=displ, y=hwy)) +
+    geom_point() +
+    labs(x='Engine Size', y='Highway Fuel Efficiency') +
+    geom_smooth(method = lm, formula = 'y ~ x') 
+
+#What would you do if you wanted to regress engine size on highway fuel efficiency?
+#Swap x and y
+
+ggplot(mpg, aes(x=hwy, y=displ)) +
+    geom_point() +
+    labs(x='Highway Fuel Efficiency', y='Engine Size') +
+    geom_smooth(method = lm, formula = 'y ~ x') 
+
+fuelLM <- lm(displ~hwy, data = mpg)
+fuelLM
+#Coefficients:
+#(Intercept)          hwy  
+#     7.3676      -0.1662 
+
+summary(fuelLM)
+#Residuals:
+#    Min      1Q  Median 
+#-1.4126 -0.5710 -0.1105 
+#     3Q     Max 
+# 0.4571  3.6212 
+#Coefficients:
+#             Estimate
+#(Intercept)  7.367570
+#hwy         -0.166201
+#            Std. Error
+#(Intercept)   0.221422
+#hwy           0.009157
+#            t value
+#(Intercept)   33.27
+#hwy          -18.15
+#            Pr(>|t|)    
+#(Intercept)   <2e-16 ***
+#hwy           <2e-16 ***
+#---
+#Signif. codes:  
+#  0 ‘***’ 0.001 ‘**’ 0.01
+#  ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+#Residual standard error: 0.8323 on 232 #degrees of freedom
+#Multiple R-squared:  0.5868,	Adjusted #R-squared:  0.585 
+#F-statistic: 329.5 on 1 and 232 DF,  #p-value: < 2.2e-16
+```
+
+```{r}
+#Part 3
+
+housing <- read.table(
+    'http://www.jaredlander.com/data/housing.csv', sep = ',',
+    header = TRUE, stringsAsFactors = FALSE)
+housing
+head(housing)
+
+names(housing) <- c("Neighborhood", "Class", "Units", "YearBuilt", "SqFt", "Income", "IncomePer-SqFt", "Expense", "ExpensePerSqFt", "NetIncome", "Value", "ValuePerSqFt", "Boro")
+head(housing)
+
+house1 <- lm(ValuePerSqFt ~ Units + SqFt + Boro, data = housing)
+summary(house1)
+
+#Residuals:
+#     Min       1Q   Median       3Q      Max 
+#-164.418  -22.692    1.416   26.972  261.122 
+#Coefficients:
+#                    Estimate Std. Error t value Pr(>|t|)    
+#(Intercept)        4.329e+01  5.330e+00   8.122 6.97e-16 ***
+#Units             -1.881e-01  2.210e-02  -8.511  < 2e-16 ***
+#SqFt               2.103e-04  2.087e-05  10.079  < 2e-16 ***
+#BoroBrooklyn       3.456e+01  5.535e+00   6.244 4.95e-10 ***
+#BoroManhattan      1.310e+02  5.385e+00  24.327  < 2e-16 ***
+#BoroQueens         3.299e+01  5.663e+00   5.827 6.35e-09 ***
+#BoroStaten Island -3.630e+00  9.993e+00  -0.363    0.716    
+#---
+#Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+#Residual standard error: 43.35 on 2619 degrees of freedom
+#Multiple R-squared:  0.6009,	Adjusted R-squared:    0.6 
+#F-statistic: 657.2 on 6 and 2619 DF,  p-value: < 2.2e-16
+
+#How many boroughs do you expect to see in the results?
+#5 (Brooklyn, Manhattan, Queens, Staten Island, Bronx)
+
+#Which borough do you expect to have the highest average value per square foot?
+#Manhattan (highest coef)
+
+
+#Open Posit Assistant and ask to compute mean ValuePerSqFt for each borough in the housing data frame, sorted from highest to lowest. Code it gives:
+
+housing |>
+  group_by(Boro) |>
+  summarise(mean_ValuePerSqFt = mean(ValuePerSqFt, na.rm = TRUE)) |>
+  arrange(desc(mean_ValuePerSqFt))
+
+#Results:
+#Borough	Mean ValuePerSqFt
+#Manhattan	$180.58
+#Brooklyn	$79.89
+#Queens	$77.46
+#Bronx	$47.93
+#Staten Island	$41.86
+
+#Verify:
+#Does it match your prediction?
+#Yes, 5 boroughs shown adn Manhattan highest
+
+#Is it structurally sensible?
+#Yes, no missing/NA, all go to two decimal points, typical for $
+
+#Does it agree with the model you already ran?
+#Yes, agrees
+
+#As my above notes indicate, I predicted that there would be all five boroughs shown, and that Manhattan would be the higest because its coefficient was the highest in the initial evaluation. The Posit Assistant's code produced results that agreed with the first version and my expectations, with Manhattan the highest at $180.58 and Staten Island the lowest at $41.86.
+
+```
+
+```{python}
+#Part 4
+
+#Printing in Python
+print('Hello World!')
+print('Hello Stats!')
+print('Hello', "World!")
+
+1+2
+1+2+3+4+5
+```
+
+```{python}
+#Packages
+#pip install
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+import statsmodels.api as sm
+
+#California Housing
+from sklearn.datasets import fetch_california_housing 
+housing = fetch_california_housing()
+
+#Exploring dataset
+X,y = housing.data, housing.target
+print('The size of the dataset is {}' .format(X.shape))
+print('The names of the data columns are {}', housing.feature_names)
+
+#The size of the dataset is (20640, 8)
+#The names of the data columns are {} ['MedInc', 'HouseAge', 'AveRooms', 'AveBedrms', 'Population', 'AveOccup', #'Latitude', 'Longitude']
+
+print(housing.keys())
+#dict_keys(['data', 'target', 'frame', 'target_names', 'feature_names', 'DESCR'])
+
+from sklearn.linear_model import LinearRegression
+hypothesis = LinearRegression()
+hypothesis.fit(X,y)
+
+LinearRegression()
+
+print(hypothesis.coef_)
+#[ 4.36693293e-01  9.43577803e-03 -1.07322041e-01  6.45065694e-01
+# -3.97638942e-06 -3.78654265e-03 -4.21314378e-01 -4.34513755e-01]
+
+#Iris dataset exploration
+from sklearn import datasets
+iris = datasets.load_iris()
+
+iris.keys()
+#dict_keys(['data', 'target', 'frame', 'target_names', 'DESCR', 'feature_names', 'filename', 'data_module'])
+iris['data']
+
+iris_df = pd.DataFrame(iris.data, columns=iris.feature_names)
+iris_df['species'] = pd.Categorical.from_codes(iris.target, iris.target_names)
+
+print(iris_df.head())
+print(iris_df.describe())
+
+iris_df.hist(edgecolor='black', linewidth=1.2, figsize=(12,8)) 
+plt.show()
+
+sns.scatterplot(x='sepal length (cm)', y='sepal width (cm)', hue='species', data=iris_df)
+plt.savefig('iris_scatter.png')
+plt.show()
+
+from sklearn.preprocessing import StandardScaler 
+scaler = StandardScaler()
+iris_scaled = scaler.fit_transform(iris_df.iloc[:, :-1])
+
+from sklearn.model_selection import train_test_split
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score
+
+X_train, X_test, y_train, y_test = train_test_split(iris_scaled, iris.target, test_size=0.3, random_state=42)
+
+model = LogisticRegression()
+model.fit(X_train, y_train)
+
+y_pred = model.predict(X_test)
+
+accuracy = accuracy_score(y_test, y_pred)
+print(f'Accuracy: {accuracy:.2f}')
+#Accuracy: 1.00
+
+```
+
+```{python}
+#Part 5
+
+#For each exercise, I'm using ChatGPT (GPT-5.6 Luna). The date everything is being asked is 2026-09-20.
+
+#Exercise 1: Ask for a Description
+#Prompt used: Please provide a clear and concise description of the built-in Iris dataset in Python. Specifically include the following:
+#1. The total number of observations (rows) it contains.
+#2. The number of unique species represented, along with the specific names of those species.
+#3. The number of observations recorded per individual species.
+#4. The names of the four measured features (columns) included in the dataset.
+
+#Output: The Iris dataset is a small, commonly used dataset in Python’s scikit-learn library for demonstrating classification and data analysis. It contains measurements of iris flowers from three different species.
+#Item	Description
+#1. Total observations	150 rows
+#2. Number of species	3 species: Iris setosa, Iris versicolor, and Iris virginica
+#3. Observations per species	50 observations per species
+#4. Measured features	Sepal length, Sepal width, Petal length, Petal width
+#The four measured features are recorded in centimeters. The dataset therefore has a 150 × 4 feature matrix, with each row representing one flower and each column representing one measurement.
+#In Python, the dataset can be loaded with:
+#from sklearn.datasets import load_iris
+#iris = load_iris()
+#The species labels are stored separately as the target variable, while the four measurements are the predictor features.
+
+#Verifying
+iris_df.shape
+#(150, 5)
+iris_df['species'].value_counts()
+#species
+#setosa        50
+#versicolor    50
+#virginica     50
+#Name: count, dtype: int64
+iris_df.columns
+#Index(['sepal length (cm)', 'sepal width (cm)', 'petal length (cm)',
+#       'petal width (cm)', 'species'],
+#      dtype='str')
+
+#Exercise 2: Ask for Something Specific
+#Prediction: setosa shortest petals
+#Prompt used: For the built-in Iris dataset in Python, what is the mean petal length for each of the three individual species (setosa, versicolor, and virginica)? Provide the answers rounded to two decimal places.
+#Output: For the built-in Iris dataset (150 observations, 50 per species), the mean petal length for each species is:
+#Species	Mean Petal Length (cm)
+#Setosa	1.46 cm
+#Versicolor	4.26 cm
+#Virginica	5.55 cm
+#These are calculated from the 50 observations belonging to each species and rounded to two decimal places.
+#In Python, you could calculate them with:
+#from sklearn.datasets import load_iris
+#import pandas as pd
+#iris = load_iris()
+#df = pd.DataFrame(
+#    iris.data,
+#    columns=iris.feature_names
+#)
+#df["species"] = iris.target_names[iris.target]
+#df.groupby("species")["petal length (cm)"].mean()
+#Answer: Setosa = 1.46, Versicolor = 4.26, Virginica = 5.55.
+
+#Verifying
+iris_df.groupby('species', observed=True)['petal length (cm)'].mean().round(2)
+#species
+#setosa        1.46
+#versicolor    4.26
+#virginica     5.55
+#Name: petal length (cm), dtype: float64
+
+#Comparing: this matches exactly what ChatGPT said
+
+#Exercise 3: Reflect
+#Where did the GenAI output agree with your own results, and where did it differ?
+#If you had not checked, which claims would you have accepted without hesitation?
+#In Exercise 2, the model produced specific numbers without executing any code. What does that tell you about when to trust this kind of output and when to insist on running the analysis yourself?
+
+#The GenAI output agreed completely with my local results regarding the row counts, species demographics, and mean petal lengths of the Iris dataset. I am generally distrustful of AI utilities and wary of hidden hallucinations, so I probably would not accept any of these structural claims without hesitation or some sort of verification. ChatGPT volunteered Python code alongside its answer, which supported my trust in it as it, in a way, shows its own work and gives me something to verify regarding its approach. This exercise reinforces that while GenAI can surface known facts for standard benchmark datasets, it cannot be trusted for unique datasets or actual calculations. It is always necessary to maintain complete ownership of the data and insist on running the programmatic analysis myself.
+
+```
