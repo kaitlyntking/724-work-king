@@ -1,0 +1,859 @@
+---
+title: "Lab 2: Word and N-Gram Frequencies in R and Python: With More Practice Prompting"
+author: "Kaitlyn King"
+date: 2026-09-24
+format: 
+  #html:
+  #  self-contained: true
+  #  code-overflow: wrap
+  pdf:
+    titlepage: true
+    toc: true
+    toc-depth: 2
+execute:
+  echo: true
+  warning: false
+  message: false
+editor: source
+---
+
+# Introduction
+Write a short paragraph introducing this lab. This is designed to help you remember to practice literate programming in both R and Python, as well as to practice prompting.
+
+This lab provides practice with literate programming in R and Python, as well as with prompting and working with text data. The lab uses examples and exercises to explore word frequencies, n-grams, text analysis, and comparisons between different tools and approaches. It also provides practice with using GenAI to generate code and analyze results while checking the output against the actual data.
+
+## Setting Up Your Python Environment
+This chunk tells Quarto which Python environment to use. It must run before any Python chunk, so keep it here near the top. If you named your Anaconda environment something other than `itec724` in Lab 1, change the name below.
+
+```{r}
+#| label: setup-python-env
+library(reticulate)
+use_condaenv("itec724", required = TRUE)
+```
+
+Confirm the `python:` line in this output points inside your `itec724` environment.
+
+```{r}
+#| label: check-python-config
+py_config()
+```
+
+## Section 1: R Example
+Write a short paragraph introducing this section of the lab.
+
+This section provides an example of using R to work with data. The example uses the built-in cars dataset and the summary() function.
+
+## R Example
+```{r}
+#| label: r-example
+summary(cars)
+
+# speed           dist       
+# Min.   : 4.0   Min.   :  2.00  
+# 1st Qu.:12.0   1st Qu.: 26.00  
+# Median :15.0   Median : 36.00  
+# Mean   :15.4   Mean   : 42.98  
+# 3rd Qu.:19.0   3rd Qu.: 56.00  
+# Max.   :25.0   Max.   :120.00  
+```
+
+## Section 2: Python Example
+Write a short paragraph introducing this section of the lab.
+
+This section provides an example of using Python within the same workflow. The example uses a sum calculation.
+
+## Python Example
+```{python}
+#| label: py-example
+sum([1,2,3,4,5])
+
+#15
+```
+
+## Section 3: Prompting Practice
+Write a short paragraph introducing this section of the lab.
+
+This section focuses on using prompting as part of the process. The exercises involve writing predictions, providing prompts to AI assistance to receive generated code/analysis, and then verifying the results against the actual data. This is to practice giving clear instructions to an AI tool and checking its output (notautomatically assuming that a response is automatically correct).
+
+## Your Work
+Continue here following the instructions and deliverables in `lab2_Instructions.pdf`. Most deliverables you complete by following the worked code in the PDF; add them below in the order they appear. Six steps ask you to **Specify**, **Generate**, and **Verify**. A slot for each of those is already in place below, in the order they appear in the lab. For each one, write your prediction before you run anything, paste the code Posit Assistant gives you into the empty chunk, and then write what you found when you checked it.
+
+
+Delta Service Questions: 1. What is the average length of a social customer service reply? 2. What links were referenced most often? 3. How many people should be on a social media customer service team? 4. How many social replies are reasonable for a customer service representative to handle?
+
+### Part 1: Importing and Exploring Text Data in BaseR
+
+Loading in R packages and setting options
+
+```{r}
+#Set options
+options(stringsAsFactors = FALSE)
+Sys.setlocale("LC_ALL", "C")
+
+#Libraries
+library(stringi)
+library(stringr)
+library(rJava)
+library(ggthemes)
+library(gutenbergr)
+library(janeaustenr)
+library(tm)
+library(tidyr)
+library(ggplot2)
+library(scales)
+library(tidytext)
+library(reticulate)
+use_condaenv("itec724", required = TRUE)
+py_config()
+```
+
+Explore Datasets Built Into BaseR
+
+```{r}
+data()
+```
+
+Deliverable 1: Read the Delta Tweets Data into R
+
+I am interested in Orange, ToothGrowth, and co2.
+
+Deliverable 2: Create an Object from the Delta Tweets
+```{r}
+text.df <- read.csv('data/oct_delta.csv')
+```
+
+The data for this case study is called “oct_delta.csv”. It is a collection of
+Delta tweets from the Twitter API from 1 October 1 to 15 October 2015. It has been cleaned
+up for easier analysis.
+
+Deliverable 4: List the variable names in the Delta Tweets dataset.
+(As a note, the instructions seem to skip a Deliverable 3)
+
+The five variables in the text.df dataset are weekday (string), month (string), date (integer), year (integer), and text (string). Weekday is day of the week the text as created; month is the month of posting; date is the numerical day of the month the text was created; year is the four-digit calendar year the text was created; and text is the username and tweet.
+
+Deliverable 5: Examine the Delta Tweets Dataframe
+
+```{r}
+head(text.df)
+tail(text.df)
+class(text.df)
+summary(text.df)
+
+#The last row number is 1377.
+```
+
+Deliverable 6: Examine the Text of all the Tweets
+
+```{r}
+nchar(head(text.df$text))
+
+#[1] 119 110  78  65 137 142
+
+nchar(tail(text.df$text))
+
+#Last six tweets' number of characters:
+#[1] 108  63  50 121  27  36
+
+```
+
+Deliverable 7: Interpret the Results of the nchar analysis.
+
+These results show the character count for the first six tweets and last six tweets in the dataset. The first tweet (@mjdout I know that can be frustrating..we hope to have you parked and deplaned shortly. Thanks for your patience.  *AA) has 119 characters; the second 110; the third 78; the fourth 65; the fifth 137; and the sixth 142. Simialrly, the last six: The 1,372nd tweet (@mmmeincke Hi there. My apologies for the delay. I see the equipment is arriving late to DTW for DL5436. *CM) contains 108 characters; the 1,373rd tweet has 63; the 1,374th tweet has 50; the 1,375th tweet has 121; the 1,376th tweet has 27; and the 1,377th tweet has 36. 
+
+Deliverable 8: Create an Index Example
+
+```{r}
+index_example <- 1:50
+index_example
+
+#[1]  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17
+#[18] 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34
+#[35] 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50
+```
+
+Deliverable 9: Identify the Number of Characters in a Single Specified Tweet
+
+```{r}
+nchar(text.df[4,5])
+#[1] 65
+```
+
+
+#### Deliverable 10: Mean Characters in Tweet Text
+
+**Specify.** My prediction for the average number of characters in a tweet, and why: My prediction is around 100 characters, a little less than half the tweet length cap of 280 characters.
+
+**Generate.**
+My prompt: Compute the average number of character per tweet in the text column, and show the shortest and longest. This is using the text.df dataset.
+
+```{r}
+#| label: mean-nchar-generated
+# Paste the code Posit Assistant gave you here.
+# Compute character lengths
+text_lengths <- nchar(text.df$text)
+
+avg_chars <- mean(text_lengths, na.rm = TRUE)
+min_chars <- min(text_lengths, na.rm = TRUE)
+max_chars <- max(text_lengths, na.rm = TRUE)
+
+# Find shortest and longest tweets
+shortest_tweets <- text.df$text[text_lengths == min_chars]
+longest_tweets <- text.df$text[text_lengths == max_chars]
+
+cat("Average length:", round(avg_chars, 2), "characters\n\n")
+```
+
+**Verify.** How close was my prediction? What does an average this short tell me about how Delta writes its customer service replies?
+
+Posit Assistant's code resulted in: Average length: 92.16 characters. This aligns with your reference (92.16412). My prediction was pretty close, but a little bit high. This average character length suggested Delta's customer service replies are concise-- short and direct.
+
+Deliverable 11: Create a Dataframe of Just the Tweet Text
+
+```{r}
+tweets <- data.frame(ID=seq(1:nrow(text.df)), text=text.df$text)
+head(tweets)
+tail(tweets)
+```
+
+Deliverable 12: Create and Inspect Corpus for Your Analysis
+
+```{r}
+corpus <- VCorpus(VectorSource(tweets$text))
+inspect(corpus[1:2])
+
+#<<VCorpus>>
+#Metadata:  corpus specific: 0, document level (indexed): 0
+#Content:  documents: 2
+#[[1]]
+#<<PlainTextDocument>>
+#Metadata:  7
+#Content:  chars: 119
+#[[2]]
+#<<PlainTextDocument>>
+#Metadata:  7
+#Content:  chars: 110
+
+inspect(corpus[2])
+
+#<<VCorpus>>
+#Metadata:  corpus specific: 0, document level (indexed): 0
+#Content:  documents: 1
+#[[1]]
+#<<PlainTextDocument>>
+#Metadata:  7
+#Content:  chars: 110
+```
+
+### Part 2: Extract Features from Data with the tm Package
+
+#### Deliverable 13: Document Term Matrix and Most Frequent Terms
+
+**Specify.** Three or four words I expect near the top of the frequency count, and why: because this is a customer-service feed, I expect common request-related words like "please," "thank(s)," and "sorry."
+
+**Generate.**
+My prompt: Build a DocumentTermMatrix from corpus using term-frequency weighting; produce a table of the most frequent terms, sorted high to low; and draw a bar chart of the top 20. This is using corpus.
+
+```{r}
+#| label: dtm-frequency-generated
+# Paste the code Posit Assistant gave you here.
+
+# 1. Build DocumentTermMatrix with term-frequency weighting
+dtm <- DocumentTermMatrix(corpus, control = list(weighting = weightTf))
+
+# 2. Get term frequencies using slam::col_sums for efficiency
+freqs <- colSums(as.matrix(dtm))
+
+# 3. Produce table of most frequent terms, sorted high to low
+freq_df <- data.frame(term = names(freqs), frequency = freqs, stringsAsFactors = FALSE) %>%
+  arrange(desc(frequency))
+
+head(freq_df, 20)
+
+# 4. Bar chart of top 20 terms
+top20 <- freq_df %>% head(20)
+
+ggplot(top20, aes(x = reorder(term, frequency), y = frequency)) +
+  geom_col(fill = "steelblue") +
+  coord_flip() +
+  labs(
+    title = "Top 20 Most Frequent Terms",
+    x = "Term",
+    y = "Frequency"
+  ) +
+  theme_minimal()
+```
+
+**Verify.** Does the result match my prediction? Are these real words, or does the chart look degenerate (only a couple of bars, or labels that look like document numbers)? If something went wrong, name what it was before fixing it:
+
+The results somewhat match my prediction and your reference. "Please" and "sorry" did appear on Posit Assistant's result, and "please," "sorry," and "thanks" in your reference. An issue with Posit Assistant's is that it did not filter out  words like "the," "for," "and," "this," etc., which if it did "please" and "sorry" would be at/twoards the top of the list. It also didn't filter out "2/2" and "1/2." 
+
+The R and Python results also do not match.
+
+Fixing with your reference:
+
+```{r}
+dtm <- DocumentTermMatrix(corpus, control = list(weighting = weightTf, removePunctuation = TRUE, stopwords = TRUE))
+dtm.tweets.m <- as.matrix(dtm)
+term.freq <- colSums(dtm.tweets.m)
+freq.df <- data.frame(word=names(term.freq), frequency=term.freq)
+freq.df <- freq.df[order(freq.df[,2], decreasing = T),]
+freq.df$word <- factor(freq.df$word, levels = unique(as.character(freq.df$word)))
+
+ggplot(freq.df[1:20,], aes(x=word, y=frequency)) +
+geom_bar(stat='identity', fill='darkred') +
+coord_flip() +
+theme_gdocs() +
+geom_text(aes(label=frequency), colour='white', hjust=1.25, size=5.0)
+```
+
+### Part 3: Introduction to the Tidyverse and Tidytext
+
+Deliverable 16: Create an Object Consisting of Jane Austen Books
+
+```{r}
+original_books <- austen_books() %>%
+  group_by(book) %>%
+  mutate(linenumber=row_number(), chapter=cumsum(str_detect(text, regex(" ^chapter ")))) %>%
+  ungroup()
+
+original_books
+class(original_books)
+#[1] "tbl_df"     "tbl"        "data.frame"
+```
+
+Deliverable 17: Create a Tidy Version of “original_books”
+
+```{r}
+tidy_books <- original_books %>%
+  unnest_tokens(word, text)
+
+tidy_books
+class(tidy_books)
+#[1] "tbl_df"     "tbl"        "data.frame"
+```
+
+Deliverable 18: Apply Stopword Dictionary to tidy_books
+
+```{r}
+data(stop_words)
+stop_words
+
+tidy_books <- tidy_books %>%
+  anti_join(stop_words)
+
+tidy_books
+```
+
+Deliverable 19: Count Words in tidy_books
+
+```{r}
+tidy_books %>%
+  count(word, sort = TRUE)
+
+# A tibble: 13,914 x 2
+#   word       n
+#   <chr>  <int>
+# 1 miss    1855
+# 2 time    1337
+# 3 fanny    862
+# 4 dear     822
+# 5 lady     817
+# 6 sir      806
+# 7 day      797
+# 8 emma     787
+# 9 sister   727
+#10 house    699
+# i 13,904 more rows
+```
+
+Deliverable 19: Visualize Words in tidy_books
+
+```{r}
+tidy_books %>%
+  count(word, sort = TRUE) %>%
+  filter(n > 600) %>%
+  mutate(word=reorder(word, n)) %>%
+  ggplot(aes(word, n)) +
+  geom_col() +
+  xlab(NULL) +
+  coord_flip()
+```
+
+Deliverable 20: Create hgwells Object Using Project Gutenberg
+
+```{r}
+hgwells <- gutenberg_download(c(35,36,5230,159), mirror = 'http://aleph.gutenberg.org/')
+hgwells
+
+#A tibble: 20,018 x 2
+#   gutenberg_id text              
+#          <int> <chr>             
+# 1           35 "The Time Machine"
+# 2           35 ""                
+# 3           35 "An Invention"    
+# 4           35 ""                
+# 5           35 "by H. G. Wells"  
+# 6           35 ""                
+# 7           35 ""                
+# 8           35 "CONTENTS"        
+# 9           35 ""                
+#10           35 " I Introduction" 
+# i 20,008 more rows
+# i Use `print(n = ...)` to see more rows
+```
+
+#### Deliverables 21 to 23: The Tidytext Pattern Applied to H.G. Wells
+
+**Specify.** One or two words I expect to rank highly in Wells that would not rank highly in Austen: given the sci-fi genre, I expect words like "time" and "machine."
+
+**Generate.**
+My prompt: Produce tidy_hgwells from hgwells using the same
+unnest_tokens → anti_join(stop_words) pipeline. Then also count and sort the words.
+
+```{r}
+#| label: hgwells-generated
+# Paste the code Posit Assistant gave you here.
+
+# Produce tidy_hgwells
+tidy_hgwells <- hgwells %>%
+  unnest_tokens(word, text) %>%
+  anti_join(stop_words)
+
+#Joining with `by = join_by(word)`
+
+# Count and sort the words
+word_counts <- tidy_hgwells %>%
+  count(word, sort = TRUE)
+
+print(head(word_counts, 20))
+```
+
+**Verify.** Did the assistant reuse the same pattern I used for Austen? Does the list look like Wells, with stopwords removed?
+
+Yes, the assistant reused the same pattern, matching your reference.
+
+Deliverable 24: Create bronte Object
+
+```{r}
+bronte <- gutenberg_download(c(1260,768,969,9182,767), mirror = 'http://aleph.gutenberg.org/')
+bronte
+```
+
+#### Deliverables 25 and 26: The Brontës, On My Own
+
+**Specify.** What I expect the top terms to look like, given the romance and dramatic genre: heart, love, passion, agony
+
+**Generate.**
+My prompt: Produce the tidy_bronte object from bronte using the same unnest_tokens → anti_join(stop_words) pipeline. Then also count and sort the words.
+
+```{r}
+#| label: bronte-generated
+# Paste your code here.
+
+# Produce tidy_bronte
+tidy_bronte <- bronte %>%
+  unnest_tokens(word, text) %>%
+  anti_join(stop_words, by = "word")
+
+# Count and sort the words
+bronte_word_counts <- tidy_bronte %>%
+  count(word, sort = TRUE)
+
+print(head(bronte_word_counts, 20))
+
+## A tibble: 20 x
+#   2
+#   word          n
+#   <chr>     <int>
+# 1 "time"     1065
+# 2 "miss"      854
+# 3 "day"       825
+# 4 "don\u20~   780
+# 5 "hand"      767
+# 6 "eyes"      714
+# 7 "night"     648
+# 8 "heart"     638
+# 9 "looked"    601
+#10 "door"      591
+#11 "till"      584
+#12 "half"      583
+#13 "house"     580
+#14 "love"      565
+#15 "life"      560
+#16 "heard"     510
+#17 "left"      492
+#18 "mind"      492
+#19 "sir"       490
+#20 "head"      487
+```
+
+**Verify.** Do the top terms look like the Brontës, and are the stopwords gone?
+
+The terms look like the Brontës,  the stopwords gone, and it matches your reference.
+
+#### Deliverables 27 and 28: Comparing the Three Authors
+
+**Specify.** Which pair of authors I expect to look more alike, and why: I expect Austen and Brontës to look more alike, given their more closely-aligned genres and as nineteenth-century novelists.
+
+**Generate.**
+My prompt: Build a frequency table giving each word’s proportion
+within each author, with Jane Austen as the comparison axis, and then to make a faceted
+scatter plot of proportion-vs-Austen for the other two authors, with words as labels and a
+reference diagonal. This is using  tidy_bronte, tidy_hgwells, and tidy_books.
+
+```{r}
+#| label: author-comparison-generated
+# Paste the code Posit Assistant gave you here.
+
+# Combine the three datasets with author labels
+frequency <- bind_rows(
+  tidy_bronte %>% mutate(author = "Bront<U+00EB> Sisters"),
+  tidy_hgwells %>% mutate(author = "H.G. Wells"),
+  tidy_books %>% mutate(author = "Jane Austen")
+) %>%
+  mutate(word = str_extract(word, "[a-z']+")) %>%
+  count(author, word) %>%
+  group_by(author) %>%
+  mutate(proportion = n / sum(n)) %>%
+  select(-n) %>%
+  pivot_wider(names_from = author, values_from = proportion) %>%
+  pivot_longer(cols = c(`Bront<U+00EB> Sisters`, `H.G. Wells`),
+               names_to = "author", values_to = "proportion")
+
+# Preview frequency table
+print(head(frequency, 10))
+
+# Make faceted scatter plot
+ggplot(frequency, aes(x = proportion, y = `Jane Austen`, 
+                      color = abs(`Jane Austen` - proportion))) +
+  geom_abline(color = "gray40", lty = 2) +
+  geom_jitter(alpha = 0.1, size = 2.5, width = 0.3, height = 0.3) +
+  geom_text(aes(label = word), check_overlap = TRUE, vjust = 1.5) +
+  scale_x_log10(labels = percent_format()) +
+  scale_y_log10(labels = percent_format()) +
+  scale_color_gradient(limits = c(0, 0.001), 
+                       low = "darkslate gray", high = "gray75") +
+  facet_wrap(~author, ncol = 2) +
+  theme_minimal() +
+  theme(legend.position="none") +
+  labs(y = "Jane Austen", x = NULL)
+
+```
+
+**Verify.** Does the plot support my prediction? What does its shape tell me about how similar these authors' vocabularies are?
+
+The Brontës is tucked closer to the Austen diagonal than Wells is, indicating the Brontës and Austen are more alike. Shared everyday words like "time," "day," and "air" are clustered around the line while author-distinctive words like names ("elizabeth," etc.) and words like "beast" are further out. The plot produced by the assistant matches your reference.
+
+### Part 4: Word and N-Gram Frequencies using Python
+
+Setting up environment
+
+```{python}
+import pandas as pd
+import nltk 
+from nltk.corpus import stopwords
+from sklearn.feature_extraction.text import CountVectorizer, TfidfVectorizer
+import matplotlib.pyplot as plt
+```
+
+Analyzing Twitter Data
+
+```{python}
+#read in data
+tweets_df = pd.read_csv('data/oct_delta.csv')
+
+tweets_df['char_count'] = tweets_df['text'].apply(len)
+
+tweets_df['char_count'].plot.hist(bins=20)
+plt.show()
+```
+
+#### Word Count and the Cross-Language Check
+
+**Specify.** Should the Python ranking of the most frequent words match my R ranking from Deliverable 13? Yes or no, and why: I expect them to be similar, but not the same because the R and Python packages used would not be the same (like stop words).
+
+**Generate.**
+My prompt: Use scikit-learn’s CountVectorizer to build a term-frequency matrix from tweets_df['text '] , then produce the top 20 terms and a
+bar chart. 
+
+```{python}
+#| label: python-word-count-generated
+# Paste the code Posit Assistant gave you here.
+
+# Inspect column names
+print("Columns in tweets_df:", tweets_df.columns.tolist())
+
+# Determine correct text column
+text_col = 'text' if 'text' in tweets_df.columns else tweets_df.columns[tweets_df.columns.str.strip() == 'text'][0]
+
+# Build CountVectorizer matrix
+vectorizer = CountVectorizer()
+X = vectorizer.fit_transform(tweets_df[text_col].dropna())
+
+# Sum word counts across all documents
+word_counts = pd.DataFrame({
+    'term': vectorizer.get_feature_names_out(),
+    'frequency': X.sum(axis=0).A1
+}).sort_values(by='frequency', ascending=False)
+
+# Top 20 terms
+top20 = word_counts.head(20)
+print("\nTop 20 Terms:")
+print(top20.to_string(index=False))
+
+# Bar chart of top 20 terms
+plt.figure(figsize=(10, 6))
+sns.barplot(data=top20, x='frequency', y='term', palette='Blues_r')
+plt.title('Top 20 Most Frequent Terms (CountVectorizer)')
+plt.xlabel('Frequency')
+plt.ylabel('Term')
+plt.tight_layout()
+plt.show()
+```
+
+**Verify.** How do the Python and R top terms compare? Which list tells me more about Delta's customer service, and why? What would I change in the Python code to make it agree with R?
+
+The assistant's output matches your reference (with a slightly different visual style). Comparing the Python and R top terms, they have a few in common like "sorry" and "pls," but are largely different. R's is more helpful, as it highlights contextually-relevant words like "thanks," "assistance," "number," "flight," and "confirmation," while Python's does not provide much insight with words like "to," "you," and "for." To make the Python code make it agree with R, you would need to tell it to remove stop words.
+
+Reference:
+```{python}
+cv = CountVectorizer()
+tf = cv.fit_transform(tweets_df['text'])
+tfidf_feature_names = cv.get_feature_names_out()
+tf_df = pd.DataFrame(tf.toarray(), columns=tfidf_feature_names)
+tf_df.sum().sort_values(ascending=False ).head(20).plot.bar()
+plt.show()
+```
+
+TF-IDF of each tweet
+
+```{python}
+tfidf = TfidfVectorizer()
+tfidf_matrix = tfidf.fit_transform(tweets_df['text'])
+tfidf_feature_names = tfidf.get_feature_names_out()
+
+tfidf_df = pd.DataFrame(tfidf_matrix.toarray(), columns=tfidf_feature_names)
+
+#Visualize
+tfidf_df.sum().sort_values(ascending=False ).head(20).plot.bar()
+plt.show()
+
+tfidf_df.sum().sort_values(ascending=False ).head(20).plot.bar()
+plt.show()
+
+#Most common words
+tf_df.sum().sort_values(ascending=False ).head(20)
+
+#to        734
+#you       683
+#the       568
+#your      545
+#for       511
+#and       247
+#we        222
+#please    221
+#be        217
+#this      198
+#can       195
+#hi        185
+#sorry     182
+#dm        181
+#our       168
+#that      162
+#will      159
+#follow    155
+#pls       154
+#is        154
+#dtype: int64
+
+#Visualize
+tf_df.sum().sort_values(ascending=False ).head(20).plot.bar()
+plt.show()
+
+#Most common phrases
+bigram_vectorizer = CountVectorizer(ngram_range=(2, 2))
+bigram_matrix = bigram_vectorizer.fit_transform(tweets_df['text'])
+
+trigram_vectorizer = CountVectorizer(ngram_range=(3, 3))
+trigram_matrix = trigram_vectorizer.fit_transform(tweets_df['text'])
+
+#Plot
+def plot_most_common_words(count_data, count_vectorizer, top_n=20):
+  words = count_vectorizer.get_feature_names_out()
+  total_counts = count_data.sum(axis=0).tolist()[0]
+  count_dict = (zip(words, total_counts))
+  count_dict = sorted(count_dict, key=lambda x:x[1], reverse=True)[0:top_n]
+  words, counts = zip(*count_dict)
+  plt.figure(figsize=(10, 5))
+  plt.bar(words, counts)
+  plt.xticks(rotation=45)
+  plt.show()
+
+plot_most_common_words(tf, cv)
+```
+
+Analyzing Jane Austen's Novels
+
+```{python}
+#nltk.download('gutenberg')
+from nltk.corpus import gutenberg
+
+austen_texts = gutenberg.raw(fileids=[f for f in gutenberg.fileids() if 'austen'])
+
+#nltk.download('stopwords')
+stop_words = set(stopwords.words('english'))
+austen_words = nltk.word_tokenize(austen_texts)
+filtered_words = [word for word in austen_words if word.lower() not in stop_words]
+
+cv = CountVectorizer()
+tf = cv.fit_transform(filtered_words)
+tf_feature_names = cv.get_feature_names_out()
+
+tfidf = TfidfVectorizer()
+tfidf_matrix = tfidf.fit_transform(filtered_words)
+tfidf_feature_names = tfidf.get_feature_names_out()
+
+#Visualize
+tf_df.sum().sort_values(ascending=False ).head(20)
+
+plot_most_common_words(tf, cv)
+plot_most_common_words(tfidf_matrix, tfidf)
+```
+
+### Part 5: Additional Practice with Prompting
+
+For each exercise, record the prompt, the model and version, the date, and a sample or description of the output.
+
+#### Exercise 1: Catch the Confident Mistake
+
+Which claims were wrong, how I knew, and what it tells me about trusting fluent AI output:
+
+The average tweet was not really ~210 characters, it was ~92. 210 is near the character limit, which does not seem realistic.
+
+"Flight" was a frequent word, but "delayed", "cancelled", "refund", and "angry" were not. 
+
+Roughly 8% of tweets contain a hashtag, not 70%.
+
+```{r}
+# Calculate the percentage of tweets containing a hashtag
+mean(grepl("#", text.df$text)) * 100
+
+#8.42411
+```
+
+The AI assumed these were complaints written by frustrated passengers to Delta Airlines, rather than Delta responses to passengers.
+
+#### Exercise 2: Summary of the Data
+
+- **Prompt:**
+Analyze the attached csv file. Provide a summary of the data that includes the following: the exact total number of tweets (number of rows), the top 20 most frequent words after removing common stop words (like "the," "to," "for," "and"), and any notable patterns or trends in the text. Base your answer only on the actual text inside the file, and do not make assumptions about the data.
+- **Model and version:**
+ChatGPT GPT-5.6 Luna
+- **Date:**
+2026-09-24
+- **Output:**
+Top 20 most frequent words
+I counted words case-insensitively, removed common English stop words such as “the,” “to,” “for,” and “and,” and excluded Twitter usernames (@...) and URLs from the word count.
+Rank	Word	Frequency
+1	please	221
+2	hi	185
+3	sorry	182
+4	dm	181
+5	follow	155
+6	pls	154
+7	hear	151
+8	team	137
+9	confirmation	127
+10	flight	109
+11	pl	104
+12	number	100
+13	ng	96
+14	assistance	91
+15	thanks	90
+16	let	88
+17	apologies	87
+18	know	86
+19	us	83
+20	i'm	80
+Some frequent tokens such as “pl,” “ng,” and “amp” appear in the text and were counted because they are present as alphabetic tokens; I did not infer what they mean or remove them based on assumptions.
+
+Notable patterns in the text
+Direct interaction is extremely common. “please,” “pls,” “follow,” and “dm” occur very frequently. The repeated combinations “follow dm” (117 times), “please follow” (82), and “pls follow” (59) show that many tweets contain instructions to follow or communicate through direct messages.
+Apologies and acknowledgments are prominent. “sorry” appears 182 times, “apologies” 87 times, and “hear” 151 times. Common phrases include “sorry to hear” and “I’m sorry.”
+Requests for information or confirmation recur. “confirmation” appears 127 times and “number” 100 times, with “confirmation number” appearing 38 times.
+Flight-related vocabulary is frequent. “flight” occurs 109 times, while related terms in the text include “airport” (58), “baggage” (46), “ticket” (46), and “luggage” (9).
+Assistance and service language is common. “assistance” occurs 91 times, “service” 58 times, “help” 32 times, and “customer” 30 times.
+The tweets frequently use short, conversational responses. “hi” (185), “thanks” (90), “thank” (73), and “welcome” (67) are among the most common terms.
+Several recurring phrases are visible in the text, including “take a look” (50), “let me know” (48), “good to hear” (35), and “you’re welcome” (53).
+These patterns describe what is actually repeated in the tweet text; they do not assume the reasons behind the tweets or the circumstances that produced them.
+
+#### Exercise 3: Frequent Words
+
+- **Prompt:**
+Analyze the attached file. Do the following: Identify the top 10 most frequently occurring words in the 'text' column, strictly excluding common English stop words (like "the," "to," "for," "and"). Create a clean bar chart visualization displaying these top 10 words and their frequencies.
+- **Model and version:**
+ChatGPT GPT-5.6 Luna
+- **Date:**
+2026-09-24
+- **Output:**
+Using the text column only, with common English stop words removed, the top 10 words are:
+Rank	Word	Frequency
+1	hi	185
+2	sorry	182
+3	dm	181
+4	follow	155
+5	pls	154
+6	hear	151
+7	team	137
+8	confirmation	127
+9	flight	109
+10	pl	104
+- **How it compares with my R and Python rankings:**
+This result aligned more closely with the R results, including more contextually-relevant terms like "confirmation" and "flight," filtering out stop words like "to," "the," and "for." My prompt did specify this, so that makes sense.
+
+#### Exercise 4: Sentiment Analysis
+
+- **Prompt:**
+Analyze the text column in the attached file. Do the following:  Perform a text sentiment analysis on the tweets. Categorize the tweets into three distinct categories: Positive, Negative, and Neutral. Provide a clear summary of your findings that includes the total counts or percentages for each category. Base your analysis entirely on the actual text patterns within this specific document. Do not guess or assume the overall sentiment, utilize the attached data.
+- **Model and version:**
+ChatGPT GPT-5.6 Luna
+- **Date:**
+2026-09-24
+- **Output:**
+I analyzed all 1,377 tweets in the file using only the contents of the text column. I classified each tweet based on the sentiment expressed in its actual wording, using a standard polarity-based text sentiment approach: clearly positive language was categorized as Positive, clearly negative language as Negative, and text with little or no discernible positive/negative polarity as Neutral.
+Sentiment results
+Sentiment	Tweets	Percentage
+Neutral	600	43.57%
+Positive	522	37.91%
+Negative	255	18.52%
+Total	1,377	100.00%
+What appears in the actual text
+Neutral (43.57%) is the largest category. Many tweets consist primarily of informational or procedural language—for example, asking for flight information, confirmation numbers, or directing someone to send a DM.
+Positive (37.91%) includes language expressing thanks, congratulations, reassurance, willingness to help, or positive acknowledgments. Examples of text patterns in the file include phrases such as “Congratulations!”, “Thank you”, “glad to hear”, and “you’re welcome.”
+Negative (18.52%) is associated with explicitly negative or apologetic wording. The file contains repeated expressions such as “sorry,” “terribly sorry,” “apologies,” “inconvenience,” “frustrating,” and “not good.”
+The presence of negative words does not necessarily mean the tweet is criticizing the company. For example, customer-service responses frequently use apologies such as “sorry for the inconvenience” even when the rest of the message is offering assistance. The classification is based on the textual sentiment signals themselves rather than an assumption about the underlying situation.
+Overall, the text is predominantly neutral or positive: 1,122 of the 1,377 tweets (81.48%) fall into those two categories, while 255 (18.52%) are classified as negative. These figures describe the sentiment detected from the document's actual tweet text and do not assume anything about the broader context outside the file.
+
+#### Exercise 5: Identify and Visualize Hashtags
+
+- **Prompt:**
+Analyze the attached file. Do the following: Identify every social media hashtag used in the tweets (words beginning with the # symbol, like #Delta). Provide a frequency count of how many times each unique hashtag appears in the entire dataset. Create a  bar chart visualization showing the most common hashtags. Do not include instances were # is used as an abbreviation for number, like in "confirmation #" or "confirm #".
+- **Model and version:**
+ChatGPT GPT-5.6 Luna
+- **Date:**
+2026-09-24
+- **Output:**
+After excluding standalone # uses as an abbreviation for “number” (such as “confirmation #” or “confirm #”), I found 5 unique hashtags in the 1,377 tweets, with 9 total hashtag occurrences.
+Rank	Hashtag	Frequency
+1	#KeepClimbing	5
+2	#BreastCancerAwareness	1
+3	#KeepClimbimg	1
+4	#newpairofshoes	1
+5	#s	1
+Note: I kept #KeepClimbimg separate from #KeepClimbing because they are spelled differently in the actual file. Similarly, #s is included because it appears as a hashtag in the text; I did not infer that it was a typo or abbreviation.
+
+#### Exercise 6: Reflection on GenAI Analysis Experience
+
+My reflection:
+
+This lab was an interesting practice in working with GenAI, and took particular effort in creating prompts. It took some time for me to think and plan them carefully to set clear parameters and avoid basic pitfalls that can come with AI-- such as Exercise 6 and making sure #s weren't included where they were used as abbreviations for "number." R and Python allowed for more control over exactly how the text was handled.

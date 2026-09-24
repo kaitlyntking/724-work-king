@@ -1,0 +1,188 @@
+---
+title: "Lab 2: Word and N-Gram Frequencies in R and Python: With More Practice Prompting"
+author: "Your Name"
+date: today
+format: 
+  html:
+    self-contained: true
+    code-overflow: wrap
+  pdf:
+    titlepage: true
+    toc: true
+    toc-depth: 2
+execute:
+  echo: true
+  warning: false
+  message: false
+editor: source
+---
+
+# Introduction
+Write a short paragraph introducing this lab. This is designed to help you remember to practice literate programming in both R and Python, as well as to practice prompting.
+
+## Setting Up Your Python Environment
+This chunk tells Quarto which Python environment to use. It must run before any Python chunk, so keep it here near the top. If you named your Anaconda environment something other than `itec724` in Lab 1, change the name below.
+
+```{r}
+#| label: setup-python-env
+library(reticulate)
+use_condaenv("itec724", required = TRUE)
+```
+
+Confirm the `python:` line in this output points inside your `itec724` environment.
+
+```{r}
+#| label: check-python-config
+py_config()
+```
+
+## Section 1: R Example
+Write a short paragraph introducing this section of the lab.
+
+## R Example
+```{r}
+#| label: r-example
+summary(cars)
+```
+
+## Section 2: Python Example
+Write a short paragraph introducing this section of the lab.
+
+## Python Example
+```{python}
+#| label: py-example
+sum([1,2,3,4,5])
+```
+
+## Section 3: Prompting Practice
+Write a short paragraph introducing this section of the lab.
+
+## Your Work
+Continue here following the instructions and deliverables in `lab2_Instructions.pdf`. Most deliverables you complete by following the worked code in the PDF; add them below in the order they appear. Six steps ask you to **Specify**, **Generate**, and **Verify**. A slot for each of those is already in place below, in the order they appear in the lab. For each one, write your prediction before you run anything, paste the code Posit Assistant gives you into the empty chunk, and then write what you found when you checked it.
+
+### Part 1: Importing and Exploring Text Data in BaseR
+
+#### Deliverable 10: Mean Characters in Tweet Text
+
+**Specify.** My prediction for the average number of characters in a tweet, and why:
+
+**Generate.**
+
+```{r}
+#| label: mean-nchar-generated
+# Paste the code Posit Assistant gave you here.
+```
+
+**Verify.** How close was my prediction? What does an average this short tell me about how Delta writes its customer service replies?
+
+### Part 2: Extract Features from Data with the tm Package
+
+#### Deliverable 13: Document Term Matrix and Most Frequent Terms
+
+**Specify.** Three or four words I expect near the top of the frequency count, and why:
+
+**Generate.**
+
+```{r}
+#| label: dtm-frequency-generated
+# Paste the code Posit Assistant gave you here.
+```
+
+**Verify.** Does the result match my prediction? Are these real words, or does the chart look degenerate (only a couple of bars, or labels that look like document numbers)? If something went wrong, name what it was before fixing it:
+
+### Part 3: Introduction to the Tidyverse and Tidytext
+
+#### Deliverables 21 to 23: The Tidytext Pattern Applied to H.G. Wells
+
+**Specify.** One or two words I expect to rank highly in Wells that would not rank highly in Austen:
+
+**Generate.**
+
+```{r}
+#| label: hgwells-generated
+# Paste the code Posit Assistant gave you here.
+```
+
+**Verify.** Did the assistant reuse the same pattern I used for Austen? Does the list look like Wells, with stopwords removed?
+
+#### Deliverables 25 and 26: The Brontës, On My Own
+
+**Specify.** What I expect the top terms to look like:
+
+**Generate.**
+
+```{r}
+#| label: bronte-generated
+# Paste your code here.
+```
+
+**Verify.** Do the top terms look like the Brontës, and are the stopwords gone?
+
+#### Deliverables 27 and 28: Comparing the Three Authors
+
+**Specify.** Which pair of authors I expect to look more alike, and why:
+
+**Generate.**
+
+```{r}
+#| label: author-comparison-generated
+# Paste the code Posit Assistant gave you here.
+```
+
+**Verify.** Does the plot support my prediction? What does its shape tell me about how similar these authors' vocabularies are?
+
+### Part 4: Word and N-Gram Frequencies using Python
+
+#### Word Count and the Cross-Language Check
+
+**Specify.** Should the Python ranking of the most frequent words match my R ranking from Deliverable 13? Yes or no, and why:
+
+**Generate.**
+
+```{python}
+#| label: python-word-count-generated
+# Paste the code Posit Assistant gave you here.
+```
+
+**Verify.** How do the Python and R top terms compare? Which list tells me more about Delta's customer service, and why? What would I change in the Python code to make it agree with R?
+
+### Part 5: Additional Practice with Prompting
+
+For each exercise, record the prompt, the model and version, the date, and a sample or description of the output.
+
+#### Exercise 1: Catch the Confident Mistake
+
+Which claims were wrong, how I knew, and what it tells me about trusting fluent AI output:
+
+#### Exercise 2: Summary of the Data
+
+- **Prompt:**
+- **Model and version:**
+- **Date:**
+- **Output:**
+
+#### Exercise 3: Frequent Words
+
+- **Prompt:**
+- **Model and version:**
+- **Date:**
+- **Output:**
+- **How it compares with my R and Python rankings:**
+
+#### Exercise 4: Sentiment Analysis
+
+- **Prompt:**
+- **Model and version:**
+- **Date:**
+- **Output:**
+
+#### Exercise 5: Identify and Visualize Hashtags
+
+- **Prompt:**
+- **Model and version:**
+- **Date:**
+- **Output:**
+
+#### Exercise 6: Reflection on GenAI Analysis Experience
+
+My reflection:
