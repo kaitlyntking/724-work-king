@@ -1,6 +1,6 @@
 ---
 title: "Lab 4: Data Wrangling, Cleaning, and Preprocessing in R and Python"
-author: "Your Name"
+author: "Kaitlyn King"
 date: today
 format:
   html:
@@ -20,6 +20,7 @@ editor: source
 
 # Introduction
 Write a short paragraph introducing this lab. This is designed to help you remember to practice literate programming in both R and Python, as well as to practice prompting.
+This lab focuses on the workflows required to manipulate, clean, and validate data across both R and Python environments while practicing literate programming and precise AI prompting. This uses dlpyr and tidyr, practice data wrangling on real text mining projects, and explore how to construct explicit specifications for GenAI tools to ensure predictable, verifiable code generation.
 
 ## Setting Up Your Python Environment
 This chunk tells Quarto which Python environment to use. It must run before any Python chunk, so keep it here near the top. If you named your Anaconda environment something other than `itec724` in Lab 1, change the name below.
@@ -39,103 +40,1105 @@ py_config()
 
 ## Section 1: R Example
 Write a short paragraph introducing this section of the lab.
+This section provides an example of using R to work with data. The example uses the built-in cars dataset and the summary() function.
+
 
 ## R Example
 ```{r}
 #| label: r-example
 summary(cars)
+#     speed           dist       
+# Min.   : 4.0   Min.   :  2.00  
+# 1st Qu.:12.0   1st Qu.: 26.00  
+# Median :15.0   Median : 36.00  
+# Mean   :15.4   Mean   : 42.98  
+# 3rd Qu.:19.0   3rd Qu.: 56.00  
+# Max.   :25.0   Max.   :120.00  
+
+#Install/load packages
+library(nycflights13)
+library(rvest)
+library(tm)
+library(tm.plugin.mail)
+library(RSelenium)
+library(xml2)
+library(tidyverse)
+library(tidytext)
 ```
 
 ## Section 2: Python Example
 Write a short paragraph introducing this section of the lab.
+This section provides an example of using Python within the same workflow. The example uses a sum calculation.
+
 
 ## Python Example
 ```{python}
 #| label: py-example
 sum([1,2,3,4,5])
+#15
 ```
 
 ## Section 3: Prompting Practice
 Write a short paragraph introducing this section of the lab.
+This section explores the workflow of using GenAI as a programming assistant for data wrangling and prompting practice.
 
 ## Your Work
 Continue here following the instructions and deliverables in `Lab4_Instructions.pdf`. Most deliverables you complete by following the worked code in the PDF; add them below in the order they appear. One step asks you to **Specify**, **Generate**, and **Verify**, and Part 5 asks you to hand wrangling work to a GenAI tool and then check what it produces. A slot for each of those is already in place below, in the order they appear in the lab. For each one, write your prediction before you run anything, paste the code the assistant gives you into the empty chunk, and then write what you found when you checked it.
 
-### Part 1: Primary Data Wrangling Verbs in dplyr and tidyr
+# Part 1: Primary Data Wrangling Verbs in dplyr and tidyr
 
 Deliverables 1 through 6 go here.
 
-### Part 2: Handling Missing Values with dplyr
+1. Call the iris dataset, and then use the group_by() function to group the
+iris data by the variable Species, and then use the summarize() function using (avg =
+mean(Sepal.Width)) in the argument, and then, arrange by average by using the
+arrange() function with avg in the argument.
+
+```{r}
+#| label: iris-1
+#| output: false
+#Review
+as_tibble(iris)
+testtibbliris <- as_tibble(iris)
+class(testtibbliris)
+#[1] "tbl_df"     "tbl"        "data.frame"
+glimpse(iris)
+#Rows: 150
+#Columns: 5
+#$ Sepal.Length <dbl> 5.1, 4.9, 4.7, 4.6, 5.0, 5.4, 4.6, 5.0, 4.4, 4.9, 5.4, 4.~
+#$ Sepal.Width <dbl> 3.5, 3.0, 3.2, 3.1, 3.6, 3.9, 3.4, 3.4, 2.9, 3.1, 3.7, 3.~
+#$ Petal.Length <dbl> 1.4, 1.4, 1.3, 1.5, 1.4, 1.7, 1.4, 1.5, 1.4, 1.5, 1.5, 1.~
+#$ Petal.Width <dbl> 0.2, 0.2, 0.2, 0.2, 0.2, 0.4, 0.3, 0.2, 0.2, 0.1, 0.2, 0.~
+#$ Species <fct> setosa, setosa, setosa, setosa, setosa, setosa, setosa, s~
+
+#Deliverable 1
+iris %>%
+  group_by(Species) %>%
+  summarise(avg = mean(Sepal.Width)) %>%
+  arrange(avg)
+
+## A tibble: 3 × 2
+#  Species      avg
+#  <fct>      <dbl>
+#1 versicolor  2.77
+#2 virginica   2.97
+#3 setosa      3.43
+
+filter(iris, Sepal.Length >7)
+
+distinct(iris)
+
+```
+
+2. Randomly select a fraction of 0.5 rows from the iris dataset
+
+```{r}
+#| label: iris-2
+#| output: false
+sample_frac(iris, 0.5, replace = TRUE)
+
+sample_n(iris, 10, replace = TRUE)
+#   Sepal.Length Sepal.Width Petal.Length Petal.Width    Species
+#1           5.7         3.8          1.7         0.3     setosa
+#2           5.8         2.7          4.1         1.0 versicolor
+#3           5.0         2.0          3.5         1.0 versicolor
+#4           5.5         4.2          1.4         0.2     setosa
+#5           6.4         3.2          5.3         2.3  virginica
+#6           5.0         3.6          1.4         0.2     setosa
+#7           5.7         4.4          1.5         0.4     setosa
+#8           7.4         2.8          6.1         1.9  virginica
+#9           5.5         2.3          4.0         1.3 versicolor
+#10          6.5         3.0          5.8         2.2  virginica
+
+slice(iris, 10:15)
+#  Sepal.Length Sepal.Width Petal.Length Petal.Width Species
+#1          4.9         3.1          1.5         0.1  setosa
+#2          5.4         3.7          1.5         0.2  setosa
+#3          4.8         3.4          1.6         0.2  setosa
+#4          4.8         3.0          1.4         0.1  setosa
+#5          4.3         3.0          1.1         0.1  setosa
+#6          5.8         4.0          1.2         0.2  setosa
+
+top_n(storms, 2, day)
+# A tibble: 423 × 13
+#   name      year month   day  hour   lat  long status         category  wind pressure
+#   <chr>    <dbl> <dbl> <int> <dbl> <dbl> <dbl> <fct>             <dbl> <int>    <int>
+# 1 Caroline  1975     8    31     0  24   -97   hurricane             3   100      973
+# 2 Caroline  1975     8    31     6  24.1 -97.5 hurricane             3   100      963
+# 3 Caroline  1975     8    31    12  24.3 -97.8 hurricane             2    90      963
+# 4 Caroline  1975     8    31    18  24.8 -98   tropical storm       NA    55      993
+# 5 Doris     1975     8    31     0  34.9 -46.3 hurricane             1    65      990
+# 6 Doris     1975     8    31     6  34.8 -45.7 hurricane             1    65      990
+# 7 Doris     1975     8    31    12  34.7 -45.2 hurricane             1    70      990
+# 8 Doris     1975     8    31    18  34.6 -44.9 hurricane             1    70      990
+# 9 Emmy      1976     8    31    12  35.1 -44.9 hurricane             2    85      977
+#10 Frances   1976     8    31     0  21   -54.9 hurricane             1    65      980
+# ℹ 413 more rows
+# ℹ 2 more variables: tropicalstorm_force_diameter <int>, hurricane_force_diameter <int>
+# ℹ Use `print(n = ...)` to see more rows
+
+```
+
+3. Summarize the Data in the iris dataset
+
+```{r}
+#| label: iris-3
+#| output: false
+summarize(iris, avg = mean(Sepal.Length))
+#       avg
+#1 5.843333
+
+#mutate_each(iris, funs = mean)
+
+count(iris, Species, wt = Sepal.Length)
+#     Species     n
+#1     setosa 250.3
+#2 versicolor 296.8
+#3  virginica 329.4
+
+nycflights13::flights
+# A tibble: 336,776 × 19
+#    year month   day dep_time sched_dep_time dep_delay arr_time sched_arr_time arr_delay
+#   <int> <int> <int>    <int>          <int>     <dbl>    <int>          <int>     <dbl>
+# 1  2013     1     1      517            515         2      830            819        11
+# 2  2013     1     1      533            529         4      850            830        20
+# 3  2013     1     1      542            540         2      923            850        33
+# 4  2013     1     1      544            545        -1     1004           1022       -18
+# 5  2013     1     1      554            600        -6      812            837       -25
+# 6  2013     1     1      554            558        -4      740            728        12
+# 7  2013     1     1      555            600        -5      913            854        19
+# 8  2013     1     1      557            600        -3      709            723       -14
+# 9  2013     1     1      557            600        -3      838            846        -8
+#10  2013     1     1      558            600        -2      753            745         8
+# ℹ 336,766 more rows
+# ℹ 10 more variables: carrier <chr>, flight <int>, tailnum <chr>, origin <chr>, dest <chr>,
+#   air_time <dbl>, distance <dbl>, hour <dbl>, minute <dbl>, time_hour <dttm>
+# ℹ Use `print(n = ...)` to see more rows
+
+filter(flights, month == 1, day ==1)
+# A tibble: 842 × 19
+#    year month   day dep_time sched_dep_time dep_delay arr_time sched_arr_time arr_delay
+#   <int> <int> <int>    <int>          <int>     <dbl>    <int>          <int>     <dbl>
+# 1  2013     1     1      517            515         2      830            819        11
+# 2  2013     1     1      533            529         4      850            830        20
+# 3  2013     1     1      542            540         2      923            850        33
+# 4  2013     1     1      544            545        -1     1004           1022       -18
+# 5  2013     1     1      554            600        -6      812            837       -25
+# 6  2013     1     1      554            558        -4      740            728        12
+# 7  2013     1     1      555            600        -5      913            854        19
+# 8  2013     1     1      557            600        -3      709            723       -14
+# 9  2013     1     1      557            600        -3      838            846        -8
+#10  2013     1     1      558            600        -2      753            745         8
+# ℹ 832 more rows
+# ℹ 10 more variables: carrier <chr>, flight <int>, tailnum <chr>, origin <chr>, dest <chr>,
+#   air_time <dbl>, distance <dbl>, hour <dbl>, minute <dbl>, time_hour <dttm>
+# ℹ Use `print(n = ...)` to see more rows
+
+jan1 <- filter(flights, month == 1, day ==1)
+
+```
+
+4. Identify Christmas Flights
+
+```{r}
+(dec25 <- filter(flights, month == 12, day == 25))
+# A tibble: 719 × 19
+#    year month   day dep_time sched_dep_time dep_delay arr_time sched_arr_time 
+#   <int> <int> <int>    <int>          <int>     <dbl>    <int>          <int>    
+# 1  2013    12    25      456            500        -4      649            651  
+# 2  2013    12    25      524            515         9      805            814      
+# 3  2013    12    25      542            540         2      832            850      
+# 4  2013    12    25      546            550        -4     1022           1027      
+# 5  2013    12    25      556            600        -4      730            745      
+# 6  2013    12    25      557            600        -3      743            752       
+# 7  2013    12    25      557            600        -3      818            831      
+# 8  2013    12    25      559            600        -1      855            856       
+# 9  2013    12    25      559            600        -1      849            855       
+#10  2013    12    25      600            600         0      850            846        
+# ℹ 709 more rows
+# ℹ 10 more variables: carrier <chr>, flight <int>, tailnum <chr>, origin <chr>, dest <chr>,
+#   air_time <dbl>, distance <dbl>, hour <dbl>, minute <dbl>, time_hour <dttm>
+# ℹ Use `print(n = ...)` to see more rows
+```
+
+719 flights departed on Christmas Day.
+
+```{r}
+#filter(flights, month = 1)
+#Error, = instead of ==
+filter(flights, month == 1)
+# A tibble: 27,004 × 19
+#    year month   day dep_time sched_dep_time dep_delay arr_time sched_arr_time arr_delay
+#   <int> <int> <int>    <int>          <int>     <dbl>    <int>          <int>     <dbl>
+# 1  2013     1     1      517            515         2      830            819        11
+# 2  2013     1     1      533            529         4      850            830        20
+# 3  2013     1     1      542            540         2      923            850        33
+# 4  2013     1     1      544            545        -1     1004           1022       -18
+# 5  2013     1     1      554            600        -6      812            837       -25
+# 6  2013     1     1      554            558        -4      740            728        12
+# 7  2013     1     1      555            600        -5      913            854        19
+# 8  2013     1     1      557            600        -3      709            723       -14
+# 9  2013     1     1      557            600        -3      838            846        -8
+#10  2013     1     1      558            600        -2      753            745         8
+# ℹ 26,994 more rows
+# ℹ 10 more variables: carrier <chr>, flight <int>, tailnum <chr>, origin <chr>, dest <chr>,
+#   air_time <dbl>, distance <dbl>, hour <dbl>, minute <dbl>, time_hour <dttm>
+# ℹ Use `print(n = ...)` to see more rows
+
+filter(flights, month == 11 | month == 12)
+# A tibble: 55,403 × 19
+#    year month   day dep_time sched_dep_time dep_delay arr_time sched_arr_time arr_delay
+#   <int> <int> <int>    <int>          <int>     <dbl>    <int>          <int>     <dbl>
+# 1  2013    11     1        5           2359         6      352            345         7
+# 2  2013    11     1       35           2250       105      123           2356        87
+# 3  2013    11     1      455            500        -5      641            651       -10
+# 4  2013    11     1      539            545        -6      856            827        29
+# 5  2013    11     1      542            545        -3      831            855       -24
+# 6  2013    11     1      549            600       -11      912            923       -11
+# 7  2013    11     1      550            600       -10      705            659         6
+# 8  2013    11     1      554            600        -6      659            701        -2
+# 9  2013    11     1      554            600        -6      826            827        -1
+#10  2013    11     1      554            600        -6      749            751        -2
+# ℹ 55,393 more rows
+# ℹ 10 more variables: carrier <chr>, flight <int>, tailnum <chr>, origin <chr>, dest <chr>,
+#   air_time <dbl>, distance <dbl>, hour <dbl>, minute <dbl>, time_hour <dttm>
+# ℹ Use `print(n = ...)` to see more rows
+
+```
+
+55,403 flights departed in either November or December.
+
+```{r}
+nov_dec <- filter(flights, month %in% c(11,12))
+arrange(flights, year, month, day)
+# A tibble: 336,776 × 19
+#    year month   day dep_time sched_dep_time dep_delay arr_time sched_arr_time arr_delay
+#   <int> <int> <int>    <int>          <int>     <dbl>    <int>          <int>     <dbl>
+# 1  2013     1     1      517            515         2      830            819        11
+# 2  2013     1     1      533            529         4      850            830        20
+# 3  2013     1     1      542            540         2      923            850        33
+# 4  2013     1     1      544            545        -1     1004           1022       -18
+# 5  2013     1     1      554            600        -6      812            837       -25
+# 6  2013     1     1      554            558        -4      740            728        12
+# 7  2013     1     1      555            600        -5      913            854        19
+# 8  2013     1     1      557            600        -3      709            723       -14
+# 9  2013     1     1      557            600        -3      838            846        -8
+#10  2013     1     1      558            600        -2      753            745         8
+# ℹ 336,766 more rows
+# ℹ 10 more variables: carrier <chr>, flight <int>, tailnum <chr>, origin <chr>, dest <chr>,
+#   air_time <dbl>, distance <dbl>, hour <dbl>, minute <dbl>, time_hour <dttm>
+# ℹ Use `print(n = ...)` to see more rows
+
+arrange(flights, desc(arr_delay))
+# A tibble: 336,776 × 19
+#    year month   day dep_time sched_dep_time dep_delay arr_time sched_arr_time arr_delay
+#   <int> <int> <int>    <int>          <int>     <dbl>    <int>          <int>     <dbl>
+# 1  2013     1     9      641            900      1301     1242           1530      1272
+# 2  2013     6    15     1432           1935      1137     1607           2120      1127
+# 3  2013     1    10     1121           1635      1126     1239           1810      1109
+# 4  2013     9    20     1139           1845      1014     1457           2210      1007
+# 5  2013     7    22      845           1600      1005     1044           1815       989
+# 6  2013     4    10     1100           1900       960     1342           2211       931
+# 7  2013     3    17     2321            810       911      135           1020       915
+# 8  2013     7    22     2257            759       898      121           1026       895
+# 9  2013    12     5      756           1700       896     1058           2020       878
+#10  2013     5     3     1133           2055       878     1250           2215       875
+# ℹ 336,766 more rows
+# ℹ 10 more variables: carrier <chr>, flight <int>, tailnum <chr>, origin <chr>, dest <chr>,
+#   air_time <dbl>, distance <dbl>, hour <dbl>, minute <dbl>, time_hour <dttm>
+# ℹ Use `print(n = ...)` to see more rows
+
+select(flights, year, month, day)
+# A tibble: 336,776 × 3
+#   year month   day
+#   <int> <int> <int>
+# 1  2013     1     1
+# 2  2013     1     1
+# 3  2013     1     1
+# 4  2013     1     1
+# 5  2013     1     1
+# 6  2013     1     1
+# 7  2013     1     1
+# 8  2013     1     1
+# 9  2013     1     1
+#10  2013     1     1
+# ℹ 336,766 more rows
+
+select(flights, year:day)
+# A tibble: 336,776 × 3
+#    year month   day
+#   <int> <int> <int>
+# 1  2013     1     1
+# 2  2013     1     1
+# 3  2013     1     1
+# 4  2013     1     1
+# 5  2013     1     1
+# 6  2013     1     1
+# 7  2013     1     1
+# 8  2013     1     1
+# 9  2013     1     1
+#10  2013     1     1
+# ℹ 336,766 more rows
+
+select(flights, -(year:day))
+# A tibble: 336,776 × 16
+#   dep_time sched_dep_time dep_delay arr_time sched_arr_time arr_delay carrier flight tailnum
+#      <int>          <int>     <dbl>    <int>          <int>     <dbl> <chr>    <int> <chr>  
+# 1      517            515         2      830            819        11 UA        1545 N14228 
+# 2      533            529         4      850            830        20 UA        1714 N24211 
+# 3      542            540         2      923            850        33 AA        1141 N619AA 
+# 4      544            545        -1     1004           1022       -18 B6         725 N804JB 
+# 5      554            600        -6      812            837       -25 DL         461 N668DN 
+# 6      554            558        -4      740            728        12 UA        1696 N39463 
+# 7      555            600        -5      913            854        19 B6         507 N516JB 
+# 8      557            600        -3      709            723       -14 EV        5708 N829AS 
+# 9      557            600        -3      838            846        -8 B6          79 N593JB 
+#10      558            600        -2      753            745         8 AA         301 N3ALAA 
+# ℹ 336,766 more rows
+# ℹ 7 more variables: origin <chr>, dest <chr>, air_time <dbl>, distance <dbl>, hour <dbl>,
+#   minute <dbl>, time_hour <dttm>
+
+rename(flights, tail_num = tailnum)
+# A tibble: 336,776 × 19
+#    year month   day dep_time sched_dep_time dep_delay arr_time sched_arr_time arr_delay
+#   <int> <int> <int>    <int>          <int>     <dbl>    <int>          <int>     <dbl>
+# 1  2013     1     1      517            515         2      830            819        11
+# 2  2013     1     1      533            529         4      850            830        20
+# 3  2013     1     1      542            540         2      923            850        33
+# 4  2013     1     1      544            545        -1     1004           1022       -18
+# 5  2013     1     1      554            600        -6      812            837       -25
+# 6  2013     1     1      554            558        -4      740            728        12
+# 7  2013     1     1      555            600        -5      913            854        19
+# 8  2013     1     1      557            600        -3      709            723       -14
+# 9  2013     1     1      557            600        -3      838            846        -8
+#10  2013     1     1      558            600        -2      753            745         8
+# ℹ 336,766 more rows
+# ℹ 10 more variables: carrier <chr>, flight <int>, tail_num <chr>, origin <chr>,
+#   dest <chr>, air_time <dbl>, distance <dbl>, hour <dbl>, minute <dbl>, time_hour <dttm>
+
+```
+
+5. Use the mutate()
+
+```{r}
+flights_sml <- select(flights, year:day, ends_with("delay"),distance, air_time)
+mutate(flights_sml, gain = arr_delay - dep_delay, speed = distance/air_time*60)
+# A tibble: 336,776 × 9
+#    year month   day dep_delay arr_delay distance air_time  gain speed
+#   <int> <int> <int>     <dbl>     <dbl>    <dbl>    <dbl> <dbl> <dbl>
+# 1  2013     1     1         2        11     1400      227     9  370.
+# 2  2013     1     1         4        20     1416      227    16  374.
+# 3  2013     1     1         2        33     1089      160    31  408.
+# 4  2013     1     1        -1       -18     1576      183   -17  517.
+# 5  2013     1     1        -6       -25      762      116   -19  394.
+# 6  2013     1     1        -4        12      719      150    16  288.
+# 7  2013     1     1        -5        19     1065      158    24  404.
+# 8  2013     1     1        -3       -14      229       53   -11  259.
+# 9  2013     1     1        -3        -8      944      140    -5  405.
+#10  2013     1     1        -2         8      733      138    10  319.
+# ℹ 336,766 more rows
+
+mutate(flights_sml, gain = arr_delay - dep_delay, hours = air_time/60, gain_per_hour = gain/hours)
+# A tibble: 336,776 × 10
+#    year month   day dep_delay arr_delay distance air_time  gain hours gain_per_hour
+#   <int> <int> <int>     <dbl>     <dbl>    <dbl>    <dbl> <dbl> <dbl>         <dbl>
+# 1  2013     1     1         2        11     1400      227     9 3.78           2.38
+# 2  2013     1     1         4        20     1416      227    16 3.78           4.23
+# 3  2013     1     1         2        33     1089      160    31 2.67          11.6 
+# 4  2013     1     1        -1       -18     1576      183   -17 3.05          -5.57
+# 5  2013     1     1        -6       -25      762      116   -19 1.93          -9.83
+# 6  2013     1     1        -4        12      719      150    16 2.5            6.4 
+# 7  2013     1     1        -5        19     1065      158    24 2.63           9.11
+# 8  2013     1     1        -3       -14      229       53   -11 0.883        -12.5 
+# 9  2013     1     1        -3        -8      944      140    -5 2.33          -2.14
+#10  2013     1     1        -2         8      733      138    10 2.3            4.35
+# ℹ 336,766 more rows
+
+transmute(flights, gain = arr_delay - dep_delay, hours = air_time/60, gain_per_hour = gain/hours)
+# A tibble: 336,776 × 3
+#    gain hours gain_per_hour
+#   <dbl> <dbl>         <dbl>
+# 1     9 3.78           2.38
+# 2    16 3.78           4.23
+# 3    31 2.67          11.6 
+# 4   -17 3.05          -5.57
+# 5   -19 1.93          -9.83
+# 6    16 2.5            6.4 
+# 7    24 2.63           9.11
+# 8   -11 0.883        -12.5 
+# 9    -5 2.33          -2.14
+#10    10 2.3            4.35
+# ℹ 336,766 more rows
+
+summarize(flights, delay = mean(dep_delay, na.rm=TRUE))
+# A tibble: 1 × 1
+#  delay
+#  <dbl>
+#1  12.6
+
+by_day <- group_by(flights, year, month, day)
+summarize(by_day, delay = mean(dep_delay, na.rm=TRUE))
+# A tibble: 365 × 4
+# Groups:   year, month [12]
+#    year month   day delay
+#   <int> <int> <int> <dbl>
+# 1  2013     1     1 11.5 
+# 2  2013     1     2 13.9 
+# 3  2013     1     3 11.0 
+# 4  2013     1     4  8.95
+# 5  2013     1     5  5.73
+# 6  2013     1     6  7.15
+# 7  2013     1     7  5.42
+# 8  2013     1     8  2.55
+# 9  2013     1     9  2.28
+#10  2013     1    10  2.84
+# ℹ 355 more rows
+
+by_dest <- group_by(flights, dest)
+delay <- summarize(by_dest, count=n(), dist=mean(distance, na.rm=TRUE),
+                  delay=mean(arr_delay, na.rm=TRUE))
+delay <- filter(delay, count >20, dest != "HNL")
+ggplot(data = delay, mapping = aes(x=dist, y=delay))+
+  geom_point(aes(size=count), alpha = 1/3)+
+  geom_smooth(se=FALSE)
+
+```
+
+6. Use the pipe operator to create an object called delays which 1. Groups flights by destination; 2. Summarizes and computes distance, average delay, and number of flights; and 3. Filter to remove noisy points and Honolulu airport.
+
+```{r}
+delays <- flights %>%
+  group_by(dest) %>%
+  summarize(
+    count=n(),
+    dist=mean(distance, na.rm=TRUE),
+    delay=mean(arr_delay, na.rm=TRUE)) %>%
+      filter(count > 20, dest != "HNL")
+
+daily <- group_by(flights, year, month, day)
+(per_day <- summarize(daily, flights=n()))
+# A tibble: 365 × 4
+# Groups:   year, month [12]
+#    year month   day flights
+#   <int> <int> <int>   <int>
+# 1  2013     1     1     842
+# 2  2013     1     2     943
+# 3  2013     1     3     914
+# 4  2013     1     4     915
+# 5  2013     1     5     720
+# 6  2013     1     6     832
+# 7  2013     1     7     933
+# 8  2013     1     8     899
+# 9  2013     1     9     902
+#10  2013     1    10     932
+# ℹ 355 more rows
+
+daily %>%
+  ungroup() %>%
+  summarize(flights=n())
+# A tibble: 1 × 1
+#  flights
+#    <int>
+#1  336776
+
+```
+
+# Part 2: Handling Missing Values with dplyr
 
 Deliverable 7 goes here.
+
+7: Practicing group_by
+
+```{r}
+flights %>%
+  group_by(year, month, day) %>%
+  summarize(mean=mean(dep_delay))
+
+# A tibble: 365 × 4
+# Groups:   year, month [12]
+#    year month   day  mean
+#   <int> <int> <int> <dbl>
+# 1  2013     1     1    NA
+# 2  2013     1     2    NA
+# 3  2013     1     3    NA
+# 4  2013     1     4    NA
+# 5  2013     1     5    NA
+# 6  2013     1     6    NA
+# 7  2013     1     7    NA
+# 8  2013     1     8    NA
+# 9  2013     1     9    NA
+#10  2013     1    10    NA
+# ℹ 355 more rows
+
+flights %>%
+  group_by(year, month, day) %>%
+  summarize(mean=mean(dep_delay, na.rm=TRUE))
+# A tibble: 365 × 4
+# Groups:   year, month [12]
+#    year month   day  mean
+#   <int> <int> <int> <dbl>
+# 1  2013     1     1 11.5 
+# 2  2013     1     2 13.9 
+# 3  2013     1     3 11.0 
+# 4  2013     1     4  8.95
+# 5  2013     1     5  5.73
+# 6  2013     1     6  7.15
+# 7  2013     1     7  5.42
+# 8  2013     1     8  2.55
+# 9  2013     1     9  2.28
+#10  2013     1    10  2.84
+# ℹ 355 more rows
+
+nrow(airlines)
+```
 
 #### Deliverable 7b: Generate and Verify a Grouped Summary
 
 **Specify.** Written down before I generate anything:
 
-- Roughly how many carriers I expect in the result, and why:
-- Whether the worst average delay should be measured in minutes or hours:
+- Roughly how many carriers I expect in the result, and why: I expect 16 carriers, as nrow(airlines) returns 16-- 16 unique airlines
+- Whether the worst average delay should be measured in minutes or hours: I expect the worst average delay to be measured in minutes because the delay variables are recorded in minutes.
 
 **Generate.**
+Prompt: Using the nycflights13 package in R, compute the mean arrival delay.In doing so, do the following: group the flights data frame by carrier, sort the final table in descending order, and explicitly handle missing values so they don't propagate and cause NA results.
 
 ```{r}
 #| label: carrier-delay-generated
-# Paste the code Posit Assistant gave you here.
+flights |>
+  group_by(carrier) |>
+  summarize(mean_arr_delay = mean(arr_delay, na.rm = TRUE)) |>
+  arrange(desc(mean_arr_delay))
+
+# A tibble: 16 × 2
+#   carrier mean_arr_delay
+#   <chr>            <dbl>
+# 1 F9              21.9  
+# 2 FL              20.1  
+# 3 EV              15.8  
+# 4 YV              15.6  
+# 5 OO              11.9  
+# 6 MQ              10.8  
+# 7 WN               9.65 
+# 8 B6               9.46 
+# 9 9E               7.38 
+#10 UA               3.56 
+#11 US               2.13 
+#12 VX               1.76 
+#13 DL               1.64 
+#14 AA               0.364
+#15 HA              -6.92 
+#16 AS              -9.93 
 ```
 
 **Verify.** Three checks:
 
 1. Are any values `NA`? If so, what did the assistant leave out, and which carriers disappeared?
+No values are NA, Posit Assistant included na.rm = TRUE as per my prompt.
 2. Does the row count match my prediction?
+Yes, it matches with 16 rows.
 3. Are the numbers plausible as minutes?
+Yes, the numbers are plausible as minutes (21.9, 20.1, etc.)
 
 **Reflection.** Suppose the assistant had included `na.rm = TRUE` without mentioning it. The table would look clean and nothing on screen would tell me that records had been dropped. What would I need to check to know how many were excluded, and why is a clean-looking result not the same as a complete one?
+To find out how many records were excluded, I would need to cross-reference the number of rows used in the average with a total count of all flights for each carrier. A clean-looking result is not the same as a complete one because code that runs without errors just means it worked, not that the data is honest.
 
-### Part 3: Practicing Data Wrangling on Real Text Mining Projects
+# Part 3: Practicing Data Wrangling on Real Text Mining Projects
+
+Import Data
+
+```{r}
+impeachtidy <- read_tsv("data/impeach.tab")
+
+class(impeachtidy)
+#[1] "spec_tbl_df" "tbl_df"      "tbl"        [4] "data.frame" 
+
+```
 
 Deliverables 8 through 18 go here.
 
-### Part 4: Introduction to Data Wrangling in Python
+8. Tokenize the impeachtidy dataset using the unnest_tokens() function on the “TEXT” variable/column to separate the text, so that it has one token per row and store that output in a new object called impeach_words.
+
+```{r}
+impeach_words <- impeachtidy %>%
+  unnest_tokens(word,TEXT)
+impeach_words
+# A tibble: 376,436 × 5
+#   HEARING    SPEAKER     `MAIN SPEAKER` ROLE  word 
+#   <date>     <chr>       <chr>          <chr> <chr>
+# 1 2019-11-20 Adam Schiff D-Schiff       Demo… your 
+# 2 2019-11-20 Adam Schiff D-Schiff       Demo… inte…
+# 3 2019-11-20 Adam Schiff D-Schiff       Demo… in   
+# 4 2019-11-20 Adam Schiff D-Schiff       Demo… being
+# 5 2019-11-20 Adam Schiff D-Schiff       Demo… here 
+# 6 2019-11-20 Adam Schiff D-Schiff       Demo… in   
+# 7 2019-11-20 Adam Schiff D-Schiff       Demo… turn 
+# 8 2019-11-20 Adam Schiff D-Schiff       Demo… we   
+# 9 2019-11-20 Adam Schiff D-Schiff       Demo… ask  
+#10 2019-11-20 Adam Schiff D-Schiff       Demo… for  
+# ℹ 376,426 more rows
+
+data(stop_words)
+head(stop_words)
+# A tibble: 6 × 2
+#  word      lexicon
+#  <chr>     <chr>  
+#1 a         SMART  
+#2 a's       SMART  
+#3 able      SMART  
+#4 about     SMART  
+#5 above     SMART  
+#6 according SMART
+
+tail(stop_words)
+# A tibble: 6 × 2
+#  word     lexicon
+#  <chr>    <chr>  
+#1 you      onix   
+#2 young    onix   
+#3 younger  onix   
+#4 youngest onix   
+#5 your     onix   
+#6 yours    onix  
+
+```
+
+9. Apply the built-in stopwords dictionary to our impeach_words dataset using the anti_join() function. Use the pipe capabilities %>% of the tidyverse.
+
+```{r}
+impeach_clean <- impeach_words %>%
+  anti_join(stop_words)
+impeach_clean
+# A tibble: 133,884 × 5
+#   HEARING    SPEAKER     `MAIN SPEAKER` ROLE  word 
+#   <date>     <chr>       <chr>          <chr> <chr>
+# 1 2019-11-20 Adam Schiff D-Schiff       Demo… resp…
+# 2 2019-11-20 Adam Schiff D-Schiff       Demo… proc…
+# 3 2019-11-20 Adam Schiff D-Schiff       Demo… hear…
+# 4 2019-11-20 Adam Schiff D-Schiff       Demo… inte…
+# 5 2019-11-20 Adam Schiff D-Schiff       Demo… comm…
+# 6 2019-11-20 Adam Schiff D-Schiff       Demo… proc…
+# 7 2019-11-20 Adam Schiff D-Schiff       Demo… disr…
+# 8 2019-11-20 Adam Schiff D-Schiff       Demo… chai…
+# 9 2019-11-20 Adam Schiff D-Schiff       Demo… ll   
+#10 2019-11-20 Adam Schiff D-Schiff       Demo… steps
+# ℹ 133,874 more rows
+# ℹ Use `print(n = ...)` to see more rows
+
+```
+
+10. Count the most frequently occurring words in the dataset.
+
+The top ten words in order from the dataset are: president, ukraine, ambassador, trump, call, zelensky, correct, meeting, time, and sondland.
+
+```{r}
+impeach_clean %>%
+  count(word, sort = TRUE)
+# A tibble: 9,176 × 2
+#   word           n
+#   <chr>      <int>
+# 1 president   5049
+# 2 ukraine     1872
+# 3 ambassador  1802
+# 4 trump       1632
+# 5 call        1210
+# 6 zelensky    1130
+# 7 correct     1096
+# 8 meeting      889
+# 9 time         805
+#10 sondland     795
+# ℹ 9,166 more rows
+
+```
+
+11. Visualize this count using the ggplot2 package. Create a barchart of all the words occurring more than 600 times in the dataset (you could adjust that by changing the filter() parameter).
+
+```{r}
+impeach_clean %>%
+  count(word, sort = TRUE) %>%
+  filter(n>600) %>%
+  mutate(word=reorder(word,n)) %>%
+  ggplot(aes(word,n)) +
+  geom_col() +
+  xlab(NULL) +
+  coord_flip()
+
+```
+
+12. Combinining all the steps using the pipe capabilities of dplyr.
+
+```{r}
+impeachtidy <- read_tsv("data/impeach.tab")
+
+impeach_words <- impeachtidy %>%
+  unnest_tokens(word,TEXT) %>%
+  anti_join(stop_words)
+
+impeach_clean <- impeach_words %>%
+  anti_join(stop_words)
+
+impeach_clean %>%
+  count(word, sort = TRUE) %>%
+  filter(n>600) %>%
+  mutate(word=reorder(word,n)) %>%
+  ggplot(aes(word,n)) +
+  geom_col() +
+  xlab(NULL) +
+  coord_flip()
+
+impeach_words <- impeachtidy %>%
+  unnest_tokens(word,TEXT) %>%
+  count(SPEAKER, word, sort=TRUE) %>%
+  ungroup()
+
+```
+
+13. Group by speaker then explore the object and visualize the results.
+
+```{r}
+total_impeach <- impeach_words %>%
+  group_by(SPEAKER) %>%
+  summarize(total=sum(n)) %>%
+  arrange(desc(total))
+total_impeach
+# A tibble: 75 × 2
+#   SPEAKER         total
+#   <chr>           <int>
+# 1 Daniel Goldman  35478
+# 2 Adam Schiff     30222
+# 3 Stephen Castor  29646
+# 4 Devin Nunes     19602
+# 5 Kurt Volker     13404
+# 6 Fiona Hill      13245
+# 7 Doug Collins    13197
+# 8 Gordon Sondland 12558
+# 9 Bill Taylor     11998
+#10 M. Yovanovitch  11513
+# ℹ 65 more rows
+
+total_impeach %>%
+  ggplot(aes(SPEAKER,total)) +
+  geom_col() +
+  xlab(NULL) +
+  ylab(NULL) +
+  coord_flip()
+
+total_impeach %>%
+  ggplot(aes(SPEAKER,total)) +
+  geom_col() +
+  xlab(NULL) +
+  ylab(NULL)
+
+```
+
+14. Exploring .txt files using tm package
+
+```{r}
+igfbali <- Corpus(DirSource('data/txt_data'), readerControl=list(reader=readPlain))
+
+class(igfbali)
+#[1] "SimpleCorpus" "Corpus"      
+
+igfbali
+#<<SimpleCorpus>>
+#Metadata:  corpus specific: 1, document level (indexed): 0
+#Content:  documents: 63
+
+```
+
+15. Pre-processing the igfbali corpus
+
+```{r}
+#Remove the stopwords from this igf corpus using the tm built in stopword dictionary
+#igfbali <- tm_map(igfbali, removeWords, stopwords("english"))
+
+#Create more StopWords (essentially adding to an Exclusion List)
+#more.stop.words <- c("transcript", "transcripts")
+
+#Now remove those new words from the Exclusion list
+#igfbali <- tm_map(igfbali, removeWords, stopwords("more.stop.words"))
+#igfbali <- tm_map(igfbali removeWords("more.stop.words"))
+
+#Stemming
+#tm_map(igfbali, stemDocument)
+
+```
+
+16. Deliverable 16: Create a Document Term Matrix (DTM) of the igfbali corpus.
+
+```{r}
+dtm <- DocumentTermMatrix(igfbali)
+tdm <- TermDocumentMatrix(igfbali)
+
+```
+
+17. Exploring the Document Term Matrix (DTM)
+
+```{r}
+findFreqTerms(dtm, 500)
+# [1] "about"          "actually"      
+#  [3] "all"            "also"          
+#  [5] "and"            "any"           
+#  [7] "are"            "around"        
+#  [9] "back"           "because"       
+# [11] "been"           "being" 
+#...
+
+#Sparse terms
+#inspect(removeSparseTerms(dtm, sparse=0.4))
+
+```
+
+18. Finding Word Associations in the DTM
+
+```{r}
+#| label: word-associations
+#| output: false
+findAssocs(dtm, "activists", 0.8)
+#$activists
+#       moral coalitions.      hackers,    tunisia.  
+#        0.83         0.82         0.82         0.80 
+
+findAssocs(dtm, "cybersecurity", 0.8)
+
+
+#BUILDING A SIMPLE DICTIONARY TO INSPECT YOUR CORPUS
+
+inspect(DocumentTermMatrix(igfbali, list(dictionary = c("multistakeholder", "freedom", "developer"))))
+
+```
+
+# Part 4: Introduction to Data Wrangling in Python
 
 Deliverables 19 through 22 go here.
 
-### Part 5: Exploring with GenAI and Verifying with Code
+19: Importing the Reuters Corpus and Basic Data Cleaning and Inspection
+
+```{python}
+import nltk
+
+print("NLTK version:", nltk.__version__)
+#NLTK version: 3.10.3
+
+resources = [
+    "reuters", # the corpus we analyze
+    "punkt", "punkt_tab", # sentence and word tokenizers
+    "stopwords", # stopword lists
+    "wordnet", "omw-1.4", # dictionary for the lemmatizer
+    "averaged_perceptron_tagger", # part-of-speech tagger
+    "averaged_perceptron_tagger_eng",
+]
+
+for r in resources:
+    ok = nltk.download(r, quiet=True)
+    print(f"{'ok ' if ok else 'not found'} {r}")
+#ok  reuters
+#ok  punkt
+#ok  punkt_tab
+#ok  stopwords
+#ok  wordnet
+#ok  omw-1.4
+#ok  averaged_perceptron_tagger
+#ok  averaged_perceptron_tagger_eng  
+
+from nltk.corpus import reuters
+print("Categories:", reuters.categories())
+#Categories: ['acq', 'alum', 'barley', 'bop', 'carcass', 'castor-oil', 'cocoa', 'coconut', 'coconut-oil', 'coffee', 'copper', 'copra-cake', 'corn', 'cotton', 'cotton-oil', 'cpi', 'cpu', 'crude', 'dfl', 'dlr', 'dmk', 'earn', 'fuel', 'gas', 'gnp', 'gold', 'grain', 'groundnut', 'groundnut-oil', 'heat', 'hog', 'housing', 'income', 'instal-debt', 'interest', 'ipi', 'iron-steel', 'jet', 'jobs', 'l-cattle', 'lead', 'lei', 'lin-oil', 'livestock', 'lumber', 'meal-feed', 'money-fx', 'money-supply', 'naphtha', 'nat-gas', 'nickel', 'nkr', 'nzdlr', 'oat', 'oilseed', 'orange', 'palladium', 'palm-oil', 'palmkernel', 'pet-chem', 'platinum', 'potato', 'propane', 'rand', 'rape-oil', 'rapeseed', 'reserves', 'retail', 'rice', 'rubber', 'rye', 'ship', 'silver', 'sorghum', 'soy-meal', 'soy-oil', 'soybean', 'strategic-metal', 'sugar', 'sun-meal', 'sun-oil', 'sunseed', 'tea', 'tin', 'trade', 'veg-oil', 'wheat', 'wpi', 'yen', 'zinc']
+
+print("Number of documents:", len(reuters.fileids()))
+#Number of documents: 10788
+
+#Cleaning
+doc_id = reuters.fileids(categories="crude")[0]
+doc_text = reuters.raw(doc_id)
+
+import string
+cleaned_text = doc_text.translate(str.maketrans('', '', string.punctuation))
+cleaned_text = ' '.join(cleaned_text.split())
+print(cleaned_text)
+
+#JAPAN TO REVISE LONGTERM ENERGY DEMAND DOWNWARDS The Ministry of International Trade and Industry MITI will revise its longterm energy supplydemand outlook by August to meet a forecast downtrend in Japanese energy demand ministry officials said MITI is expected to lower the projection for primary energy supplies in the year 2000 to 550 mln kilolitres kl from 600 mln they said The decision follows the emergence of structural changes in Japanese industry following the rise in the value of the yen and a decline in domestic electric power demand MITI is planning to work out a revised energy supplydemand outlook through deliberations of committee meetings of the Agency of Natural Resources and Energy the officials said They said MITI will also review the breakdown of energy supply sources including oil nuclear coal and natural gas Nuclear energy provided the bulk of Japans electric power in the fiscal year ended March 31 supplying an estimated 27 pct on a kilowatthour basis followed by oil 23 pct and liquefied natural gas 21 pct they noted
+
+```
+
+20: Tokenization, Stemming, and Lemmatization of the Reuters Corpus
+
+```{python}
+from nltk.tokenize import word_tokenize
+from nltk.corpus import stopwords
+tokens = word_tokenize(cleaned_text)
+tokens = [word for word in tokens if word not in stopwords.words('english')]
+print(tokens)
+
+#['JAPAN', 'TO', 'REVISE', 'LONGTERM', 'ENERGY', 'DEMAND', 'DOWNWARDS', 'The', 'Ministry', 'International', 'Trade', 'Industry', 'MITI', 'revise', 'longterm', 'energy', 'supplydemand', 'outlook', 'August', 'meet', 'forecast', 'downtrend', 'Japanese', 'energy', 'demand', 'ministry', 'officials', 'said', 'MITI', 'expected', 'lower', 'projection', 'primary', 'energy', 'supplies', 'year', '2000', '550', 'mln', 'kilolitres', 'kl', '600', 'mln', 'said', 'The', 'decision', 'follows', 'emergence', 'structural', 'changes', 'Japanese', 'industry', 'following', 'rise', 'value', 'yen', 'decline', 'domestic', 'electric', 'power', 'demand', 'MITI', 'planning', 'work', 'revised', 'energy', 'supplydemand', 'outlook', 'deliberations', 'committee', 'meetings', 'Agency', 'Natural', 'Resources', 'Energy', 'officials', 'said', 'They', 'said', 'MITI', 'also', 'review', 'breakdown', 'energy', 'supply', 'sources', 'including', 'oil', 'nuclear', 'coal', 'natural', 'gas', 'Nuclear', 'energy', 'provided', 'bulk', 'Japans', 'electric', 'power', 'fiscal', 'year', 'ended', 'March', '31', 'supplying', 'estimated', '27', 'pct', 'kilowatthour', 'basis', 'followed', 'oil', '23', 'pct', 'liquefied', 'natural', 'gas', '21', 'pct', 'noted']
+
+#Apply Stemming and Lemmatization
+
+from nltk.stem import PorterStemmer, WordNetLemmatizer
+stemmer = PorterStemmer()
+lemmatizer = WordNetLemmatizer()
+stemmed = [stemmer.stem(word) for word in tokens]
+lemmatized = [lemmatizer.lemmatize(word) for word in tokens]
+
+print("Stemmed:", stemmed)
+#Stemmed: ['japan', 'to', 'revis', 'longterm', 'energi', 'demand', 'downward', 'the', 'ministri', 'intern', 'trade', 'industri', 'miti', 'revis', 'longterm', 'energi', 'supplydemand', 'outlook', 'august', 'meet', 'forecast', 'downtrend', 'japanes', 'energi', 'demand', 'ministri', 'offici', 'said', 'miti', 'expect', 'lower', 'project', 'primari', 'energi', 'suppli', 'year', '2000', '550', 'mln', 'kilolitr', 'kl', '600', 'mln', 'said', 'the', 'decis', 'follow', 'emerg', 'structur', 'chang', 'japanes', 'industri', 'follow', 'rise', 'valu', 'yen', 'declin', 'domest', 'electr', 'power', 'demand', 'miti', 'plan', 'work', 'revis', 'energi', 'supplydemand', 'outlook', 'deliber', 'committe', 'meet', 'agenc', 'natur', 'resourc', 'energi', 'offici', 'said', 'they', 'said', 'miti', 'also', 'review', 'breakdown', 'energi', 'suppli', 'sourc', 'includ', 'oil', 'nuclear', 'coal', 'natur', 'ga', 'nuclear', 'energi', 'provid', 'bulk', 'japan', 'electr', 'power', 'fiscal', 'year', 'end', 'march', '31', 'suppli', 'estim', '27', 'pct', 'kilowatthour', 'basi', 'follow', 'oil', '23', 'pct', 'liquefi', 'natur', 'ga', '21', 'pct', 'note']
+
+print("Lemmatized:", lemmatized)
+#Lemmatized: ['JAPAN', 'TO', 'REVISE', 'LONGTERM', 'ENERGY', 'DEMAND', 'DOWNWARDS', 'The', 'Ministry', 'International', 'Trade', 'Industry', 'MITI', 'revise', 'longterm', 'energy', 'supplydemand', 'outlook', 'August', 'meet', 'forecast', 'downtrend', 'Japanese', 'energy', 'demand', 'ministry', 'official', 'said', 'MITI', 'expected', 'lower', 'projection', 'primary', 'energy', 'supply', 'year', '2000', '550', 'mln', 'kilolitre', 'kl', '600', 'mln', 'said', 'The', 'decision', 'follows', 'emergence', 'structural', 'change', 'Japanese', 'industry', 'following', 'rise', 'value', 'yen', 'decline', 'domestic', 'electric', 'power', 'demand', 'MITI', 'planning', 'work', 'revised', 'energy', 'supplydemand', 'outlook', 'deliberation', 'committee', 'meeting', 'Agency', 'Natural', 'Resources', 'Energy', 'official', 'said', 'They', 'said', 'MITI', 'also', 'review', 'breakdown', 'energy', 'supply', 'source', 'including', 'oil', 'nuclear', 'coal', 'natural', 'gas', 'Nuclear', 'energy', 'provided', 'bulk', 'Japans', 'electric', 'power', 'fiscal', 'year', 'ended', 'March', '31', 'supplying', 'estimated', '27', 'pct', 'kilowatthour', 'basis', 'followed', 'oil', '23', 'pct', 'liquefied', 'natural', 'gas', '21', 'pct', 'noted']
+
+```
+
+21: Conducting a Basic Parts of Speech Tagging of the Reuters Corpus
+
+```{python}
+from nltk import pos_tag
+tagged_tokens = pos_tag(tokens)
+print(tagged_tokens)
+#[('JAPAN', 'NNP'), ('TO', 'NNP'), ('REVISE', 'NNP'), ('LONGTERM', 'NNP'), ('ENERGY', 'NNP'), ('DEMAND', 'NNP'), ('DOWNWARDS', 'NNP'), ('The', 'DT'), ('Ministry', 'NNP'), ('International', 'NNP'), ('Trade', 'NNP'), ('Industry', 'NNP'), ('MITI', 'NNP'), ('revise', 'NN'), ('longterm', 'NN'), ('energy', 'NN'), ('supplydemand', 'NN'), ('outlook', 'NN'), ('August', 'NNP'), ('meet', 'NN'), ('forecast', 'NN'), ('downtrend', 'VBP'), ('Japanese', 'JJ'), ('energy', 'NN'), ('demand', 'NN'), ('ministry', 'NN'), ('officials', 'NNS'), ('said', 'VBD'), ('MITI', 'NNP'), ('expected', 'VBD'), ('lower', 'JJR'), ('projection', 'NN'), ('primary', 'JJ'), ('energy', 'NN'), ('supplies', 'NNS'), ('year', 'NN'), ('2000', 'CD'), ('550', 'CD'), ('mln', 'NN'), ('kilolitres', 'NNS'), ('kl', 'VBP'), ('600', 'CD'), ('mln', 'NN'), ('said', 'VBD'), ('The', 'DT'), ('decision', 'NN'), ('follows', 'VBZ'), ('emergence', 'JJ'), ('structural', 'JJ'), ('changes', 'NNS'), ('Japanese', 'JJ'), ('industry', 'NN'), ('following', 'VBG'), ('rise', 'NN'), ('value', 'NN'), ('yen', 'NN'), ('decline', 'NN'), ('domestic', 'JJ'), ('electric', 'JJ'), ('power', 'NN'), ('demand', 'NN'), ('MITI', 'NNP'), ('planning', 'NN'), ('work', 'NN'), ('revised', 'VBD'), ('energy', 'NN'), ('supplydemand', 'NN'), ('outlook', 'NN'), ('deliberations', 'NNS'), ('committee', 'NN'), ('meetings', 'NNS'), ('Agency', 'NNP'), ('Natural', 'NNP'), ('Resources', 'NNP'), ('Energy', 'NNP'), ('officials', 'NNS'), ('said', 'VBD'), ('They', 'PRP'), ('said', 'VBD'), ('MITI', 'NNP'), ('also', 'RB'), ('review', 'VBP'), ('breakdown', 'JJ'), ('energy', 'NN'), ('supply', 'NN'), ('sources', 'NNS'), ('including', 'VBG'), ('oil', 'NN'), ('nuclear', 'JJ'), ('coal', 'NN'), ('natural', 'JJ'), ('gas', 'NN'), ('Nuclear', 'NNP'), ('energy', 'NN'), ('provided', 'VBD'), ('bulk', 'JJ'), ('Japans', 'NNPS'), ('electric', 'JJ'), ('power', 'NN'), ('fiscal', 'JJ'), ('year', 'NN'), ('ended', 'VBD'), ('March', 'NNP'), ('31', 'CD'), ('supplying', 'VBG'), ('estimated', 'VBN'), ('27', 'CD'), ('pct', 'JJ'), ('kilowatthour', 'JJ'), ('basis', 'NN'), ('followed', 'VBD'), ('oil', 'NN'), ('23', 'CD'), ('pct', 'NN'), ('liquefied', 'VBD'), ('natural', 'JJ'), ('gas', 'NN'), ('21', 'CD'), ('pct', 'NN'), ('noted', 'VBD')]
+
+```
+
+22: Full Text Processing Pipeline for the Reuters Corpus
+
+```{python}
+def preprocess_pipeline(text):
+  text = text.lower().translate(str.maketrans('', '', string.punctuation))
+  text = ' '.join(text.split())
+  tokens = word_tokenize(text)
+  tokens = [word for word in tokens if word not in stopwords.words('english')]
+  lemmatized = [lemmatizer.lemmatize(word) for word in tokens]
+  tagged = pos_tag(lemmatized)
+  return tagged
+
+doc_text = reuters.raw(reuters.fileids(categories='crude')[0])
+
+processed = preprocess_pipeline(doc_text)
+
+print(processed)
+#[('japan', 'NN'), ('revise', 'NN'), ('longterm', 'JJ'), ('energy', 'NN'), ('demand', 'NN'), ('downwards', 'NNS'), ('ministry', 'VBP'), ('international', 'JJ'), ('trade', 'NN'), ('industry', 'NN'), ('miti', 'VBD'), ('revise', 'JJ'), ('longterm', 'JJ'), ('energy', 'NN'), ('supplydemand', 'NN'), ('outlook', 'NN'), ('august', 'JJ'), ('meet', 'NN'), ('forecast', 'NN'), ('downtrend', 'VBP'), ('japanese', 'JJ'), ('energy', 'NN'), ('demand', 'NN'), ('ministry', 'NN'), ('official', 'NN'), ('said', 'VBD'), ('miti', 'RB'), ('expected', 'VBN'), ('lower', 'JJR'), ('projection', 'NN'), ('primary', 'JJ'), ('energy', 'NN'), ('supply', 'NN'), ('year', 'NN'), ('2000', 'CD'), ('550', 'CD'), ('mln', 'NN'), ('kilolitre', 'NN'), ('kl', 'VBD'), ('600', 'CD'), ('mln', 'NN'), ('said', 'VBD'), ('decision', 'NN'), ('follows', 'VBZ'), ('emergence', 'JJ'), ('structural', 'JJ'), ('change', 'NN'), ('japanese', 'JJ'), ('industry', 'NN'), ('following', 'VBG'), ('rise', 'NN'), ('value', 'NN'), ('yen', 'NN'), ('decline', 'NN'), ('domestic', 'JJ'), ('electric', 'JJ'), ('power', 'NN'), ('demand', 'NN'), ('miti', 'NN'), ('planning', 'NN'), ('work', 'NN'), ('revised', 'VBD'), ('energy', 'NN'), ('supplydemand', 'NN'), ('outlook', 'NN'), ('deliberation', 'NN'), ('committee', 'NN'), ('meeting', 'NN'), ('agency', 'NN'), ('natural', 'JJ'), ('resource', 'NN'), ('energy', 'NN'), ('official', 'NN'), ('said', 'VBD'), ('said', 'VBD'), ('miti', 'NNP'), ('also', 'RB'), ('review', 'VBP'), ('breakdown', 'JJ'), ('energy', 'NN'), ('supply', 'NN'), ('source', 'NN'), ('including', 'VBG'), ('oil', 'NN'), ('nuclear', 'JJ'), ('coal', 'NN'), ('natural', 'JJ'), ('gas', 'NN'), ('nuclear', 'JJ'), ('energy', 'NN'), ('provided', 'VBD'), ('bulk', 'NN'), ('japan', 'NN'), ('electric', 'JJ'), ('power', 'NN'), ('fiscal', 'JJ'), ('year', 'NN'), ('ended', 'VBD'), ('march', 'RB'), ('31', 'CD'), ('supplying', 'VBG'), ('estimated', 'VBN'), ('27', 'CD'), ('pct', 'JJ'), ('kilowatthour', 'JJ'), ('basis', 'NN'), ('followed', 'VBD'), ('oil', 'NN'), ('23', 'CD'), ('pct', 'NN'), ('liquefied', 'VBD'), ('natural', 'JJ'), ('gas', 'NN'), ('21', 'CD'), ('pct', 'NN'), ('noted', 'VBD')]
+
+```
+
+# Part 5: Exploring with GenAI and Verifying with Code
 
 For each exercise, record the prompt, the model and version, the date, and a sample or description of the output.
 
 #### Exercise 1: Ask for a Wrangling Pipeline
 
 - **Prompt:**
-- **Model and version:**
-- **Date:**
+I have a dataset called impeach.tab, which is a tab-delimited file containing impeachment hearing transcripts. It has two main columns: TEXT (containing what was said) and SPEAKER (who said it).
+Write a clean tidyverse pipeline in R that identifies the top 3 speakers who have the highest total count of spoken words (or spoken turns), and finds the 10 most frequent words used by each of those top 3 speakers.
+- **Model and version:** ChatGPT GPT-5.6 Luna
+- **Date:** 2026-10-04
 
 **Generate.**
 
 ```{r}
 #| label: genai-pipeline-generated
 # Paste the code your GenAI tool gave you here.
+library(tidyverse)
+library(tidytext)
+
+# Read the tab-delimited transcript
+impeach <- read_tsv("impeach.tab", show_col_types = FALSE)
+
+# Identify the top 3 speakers by total number of spoken words
+top_speakers <- impeach %>%
+  filter(!is.na(SPEAKER), !is.na(TEXT)) %>%
+  unnest_tokens(word, TEXT) %>%
+  count(SPEAKER, name = "total_words", sort = TRUE) %>%
+  slice_head(n = 3) %>%
+  pull(SPEAKER)
+
+# Find the 10 most frequent words for each top speaker
+top_words <- impeach %>%
+  filter(SPEAKER %in% top_speakers, !is.na(TEXT)) %>%
+  unnest_tokens(word, TEXT) %>%
+  anti_join(stop_words, by = "word") %>%
+  count(SPEAKER, word, sort = TRUE) %>%
+  group_by(SPEAKER) %>%
+  slice_max(n, n = 10, with_ties = FALSE) %>%
+  ungroup()
+
+top_speakers
+#[1] "Daniel Goldman" "Adam Schiff"    "Stephen Castor"
+top_words
+# A tibble: 30 × 3
+#   SPEAKER     word               n
+#   <chr>       <chr>          <int>
+# 1 Adam Schiff president        440
+# 2 Adam Schiff ambassador       207
+# 3 Adam Schiff trump            164
+# 4 Adam Schiff ukraine          160
+# 5 Adam Schiff sondland         141
+# 6 Adam Schiff call             129
+# 7 Adam Schiff zelensky         129
+# 8 Adam Schiff meeting          126
+# 9 Adam Schiff investigations   114
+#10 Adam Schiff house             89
+# ℹ 20 more rows
+
 ```
 
 **Verify.**
 
 - Did it remove stopwords?
+Yes, it did (anti_join(stop_words, by = "word") %>%).
 - How did it define "top three speakers," and is that how I would have defined it?
+The pipeline defines the top speakers by total word volume after tokenization, and I would have done the same because it measures who spoke the most text overall.
 - Does the output actually contain three speakers and ten words each?
+Yes. The top_speakers vector prints exactly three names ("Daniel Goldman," "Adam Schiff," and "Stephen Castor"), and the top_words tibble displays a total of 30 rows (# A tibble: 30 × 3), representing 10 unique words for each of those 3 speakers.
 
 #### Exercise 2: The Ambiguous Request
 
 - **Prompt used ("Clean up my text data."):**
-- **Model and version:**
-- **Date:**
+- **Model and version:** ChatGPT GPT-5.6 Luna
+- **Date:** 2026-10-04
 - **Output:**
+If you're cleaning impeach.tab for a tidytext/text-mining analysis, I would use a pipeline like this before extracting frequent words:
+library(tidyverse)
+library(tidytext)
+library(stringr)
+
+impeach_clean <- read_tsv("impeach.tab", show_col_types = FALSE) %>%
+  filter(!is.na(TEXT), !is.na(SPEAKER)) %>%
+  mutate(
+    SPEAKER = str_squish(SPEAKER),
+    TEXT = str_squish(TEXT),
+    TEXT = str_replace_all(TEXT, "[0-9]+", " "),
+    TEXT = str_replace_all(TEXT, "[[:punct:]]+", " "),
+    TEXT = str_replace_all(TEXT, "\\s+", " ")
+  ) %>%
+  unnest_tokens(word, TEXT) %>%
+  filter(
+    !word %in% stop_words$word,
+    !str_detect(word, "^[0-9]+$"),
+    str_detect(word, "^[a-z]+$")
+  )
+This does the main cleaning steps:
+Removes rows with missing TEXT or SPEAKER.
+Cleans extra whitespace with str_squish().
+Removes numbers.
+Removes punctuation.
+Converts the transcript into one word per row with unnest_tokens().
+Removes common English stop words (the, and, of, etc.).
+Keeps alphabetic words only.
+Your resulting impeach_clean is now in a tidy format, with each observation representing one word and its associated speaker. That makes it ready for frequency counts, comparisons between speakers, and other text-mining analyses.
+If this is for your CRISP-DM "Prepare the Textual Data" step, this is the appropriate stage to document these cleaning decisions before moving on to feature extraction.
 
 **What it assumed.** Which operations it chose, in what order, and what it decided "clean" meant:
-
+The assistant defined "clean" text as a tokenized, lowercase data frame, stripped of any punctuation, numbers, extra whitespace, missing values, and stop words. It selected missing row removal, whitespace stripping (str_squish), regex-based number and punctuation erasure, tokenization, stop word filtering, and alphabetic enforcement. It did not perform stemming or lemmatization. 
 **The prompt I should have asked**, naming the specific operations and the order I want them in:
+Clean the text data in impeach.tab for a tidy text analysis by executing the following operations in the following order:
+1. Drop any rows containing missing (NA) values in either the SPEAKER or TEXT columns.
+2. Standardize formatting by removing punctuation and numbers from the raw text strings, replacing them with spaces.
+3. Tokenize the TEXT column into individual lowercase words using tidytext::unnest_tokens.
+4. Filter the tokenized data to remove common English stop words.
+5. Apply stemming and lemmatization to the words.
 
 #### Exercise 3: Reflection
 
 My reflection:
 
-- Which wrangling steps was I comfortable delegating to AI, and which would I want to write and check myself?
+- Which wrangling steps was I comfortable delegating to AI, and which would I want to write and check myself? 
 - Wrangling decisions are invisible in the final result. A chart does not show which rows were dropped. How does that change how carefully I need to verify wrangling code compared with plotting code?
+Given worries over AI hallucinations or other mistakes, I would want to manually review and verify every single line of code myself. I was comfortable using AI  as a starting template and in some writing, knowing I would be able to verify. Because data wrangling decisions are completely hidden in a final visualization or summary table, silent issues or bugs will pass completely unnoticed through downstream operations. Errors in plotting code are more immediately obvious than with wrangling code, you need to carefully and closely verifying wrangling code, keep close notes, and manually track row counts between steps.
