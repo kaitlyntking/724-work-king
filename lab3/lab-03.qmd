@@ -1,0 +1,225 @@
+---
+title: "Lab 3: Data Collection, Webscraping, and REGEX in R and Python"
+author: "Your Name"
+date: today
+format:
+  html:
+    self-contained: true
+    code-overflow: wrap
+  pdf:
+    titlepage: true
+    toc: true
+    toc-depth: 2
+    code-block-wrap: true
+execute:
+  echo: true
+  warning: false
+  message: false
+editor: source
+---
+
+# Introduction
+Write a short paragraph introducing this lab. This is designed to help you remember to practice literate programming in both R and Python, as well as to practice prompting.
+
+## Setting Up Your Python Environment
+This chunk tells Quarto which Python environment to use. It must run before any Python chunk, so keep it here near the top. If you named your Anaconda environment something other than `itec724` in Lab 1, change the name below.
+
+```{r}
+#| label: setup-python-env
+library(reticulate)
+use_condaenv("itec724", required = TRUE)
+```
+
+Confirm the `python:` line in this output points inside your `itec724` environment.
+
+```{r}
+#| label: check-python-config
+py_config()
+```
+
+## Section 1: R Example
+Write a short paragraph introducing this section of the lab.
+
+## R Example
+```{r}
+#| label: r-example
+summary(cars)
+```
+
+## Section 2: Python Example
+Write a short paragraph introducing this section of the lab.
+
+## Python Example
+```{python}
+#| label: py-example
+sum([1,2,3,4,5])
+```
+
+## Section 3: Prompting Practice
+Write a short paragraph introducing this section of the lab.
+
+## A Note on Credentials
+
+Lab 3 is the first lab where you authenticate to an outside service. Your BlueSky App Password never goes into this file. You store it once in the Console with `keyring::key_set()`, and the chunks that need it read both your handle and your password back out of the keyring, so there is nothing to type into the document and nothing that can fall out of sync. This file gets rendered to PDF and pushed to GitHub, and anything written in it is permanent and visible. Follow the pattern in the instructions exactly.
+
+## Your Work
+Continue here following the instructions and deliverables in `lab3_Instructions.pdf`. Most deliverables you complete by following the worked code in the PDF; add them below in the order they appear. Two steps ask you to **Specify**, **Generate**, and **Verify**, and Part 7 asks you to explore with a GenAI tool and then check what it gives you. A slot for each of those is already in place below, in the order they appear in the lab. For each one, write your prediction before you run anything, paste the code the assistant gives you into the empty chunk, and then write what you found when you checked it.
+
+### Part 1: Importing Data Using the tm Package
+
+Deliverables 1 through 4 go here.
+
+### Part 2: Regular Expressions (REGEX)
+
+Deliverables 5 through 7 go here.
+
+#### Deliverable 7b: Generate and Verify a Regular Expression
+
+**Specify.** Two strings that **should** match my phone number pattern, and two that **should not**, written down before I generate anything:
+
+- Should match:
+- Should match:
+- Should not match:
+- Should not match:
+
+**Generate.**
+
+```{r}
+#| label: regex-phone-generated
+# Paste the pattern Posit Assistant gave you, then test it:
+# test_strings <- c("202-885-2400", "(202) 885-2400", "202.885.2400",
+#                   "2028852400", "2024-10-04", "call me maybe")
+# str_detect(test_strings, your_pattern_here)
+```
+
+**Verify.** Reading the logical output position by position: what matched that should have, and what matched that should not have? Did it accept the date?
+
+**Reflection.** The assistant almost certainly did not ask me what should *not* match. Why does that matter, and what does it tell me about how to prompt for a regular expression in the future?
+
+### Part 3: Web Scraping
+
+Deliverables 8 through 10 go here.
+
+#### Deliverable 10b: Generate and Verify a Scraper
+
+**Specify.** The number of cast members I counted in the browser before generating anything:
+
+**Generate.**
+
+```{r}
+#| label: scrape-cast-generated
+# Paste the code Posit Assistant gave you here.
+```
+
+**Verify.** Three checks:
+
+1. Does the row count match what I counted in the browser?
+2. Are the values actually cast members, or a different part of the page?
+3. Did it invent a CSS selector? How could it have known the right one, and what does that imply about scraping a page it has not memorized?
+
+### Part 4: Collecting Primary Social Media Data
+
+Deliverables 11 through 13 go here. Remember that your App Password is read from the keyring, not typed into this file.
+
+### Part 5: Analyzing Secondary Social Media Data
+
+Deliverables 14 through 18 go here.
+
+### Part 6: Webscraping and REGEX in Python
+
+Deliverables 19 through 23 go here.
+
+### Part 7: Exploring with GenAI and Verifying with Code
+
+For each exercise, record the prompt, the model and version, the date, and a sample or description of the output.
+
+#### Exercise 1: Ask for a Scraping Strategy
+
+- **Site I might use for my final project:**
+- **Prompt:**
+- **Model and version:**
+- **Date:**
+- **Output:**
+- **What `robots.txt` says:**
+- **What the terms of service say about automated collection:**
+- **Did the model raise either issue on its own?**
+
+#### Exercise 2: The Regex That Almost Works
+
+- **Prompt:**
+- **Model and version:**
+- **Date:**
+- **Output:**
+
+```{r}
+#| label: regex-email-test
+tricky <- c("contact me at dcogburn@american.edu",
+            "first.last+tag@sub.domain.co.uk is also valid",
+            "not_an_email@",
+            "@handle is a social media mention, not an email",
+            "price is 5@10 each")
+# Paste the pattern from your GenAI tool and test it against `tricky`
+```
+
+**Which ones it got right, which it missed, and which it matched that it should not have:**
+
+#### Exercise 3: Let the Model Do the Scraping
+
+- **Tool used, and whether it could fetch URLs:**
+- **Prompt:**
+- **Model and version:**
+- **Date:**
+
+**Specify.** My prediction, written before retrieving anything. Will the model's table match my rvest result exactly, and if not, where do I expect it to differ?
+
+**Retrieve.** What the model returned (paste its table here):
+
+**Compare.**
+
+```{r}
+#| label: model-tracklist-reference
+# Your rvest result from Deliverable 10, for reference.
+rvest_tracks <- html %>%
+  html_element(".tracklist") %>%
+  html_table()
+
+names(rvest_tracks)
+rvest_tracks
+```
+
+```{r}
+#| label: model-tracklist-comparison
+# Enter what the model gave you, in the order it listed them.
+model_titles <- c("replace with the titles the model returned")
+
+# Pick the title column by matching on its name rather than assuming it.
+# Confirm the printed value is the column you actually want.
+title_col <- grep("title", names(rvest_tracks), ignore.case = TRUE, value = TRUE)[1]
+title_col
+
+rvest_titles <- rvest_tracks[[title_col]]
+
+length(rvest_titles)
+length(model_titles)
+
+setdiff(rvest_titles, model_titles)
+setdiff(model_titles, rvest_titles)
+```
+
+**What I found:**
+
+- Do the row counts agree?
+- Are the titles spelled identically, and in the same order?
+- Did anything appear in the model's table that is not in the rvest table at all?
+- Did it include track lengths, and do they match?
+
+**The question that matters.** If I had never scraped this page and the model handed me a clean table on a deadline, how would I know whether to trust it? My honest answer:
+
+#### Exercise 4: Reflection
+
+My reflection:
+
+- Where did AI-generated code work well in this lab, and where did it fail?
+- Which failures were loud, and which were quiet?
+- Which kind is more dangerous in a research project, and what will I do differently because of it?
+- Of the three modes in Exercise 3, which will I use for my final project, and for which parts? What will I do to establish where my data actually came from?

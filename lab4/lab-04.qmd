@@ -1,0 +1,141 @@
+---
+title: "Lab 4: Data Wrangling, Cleaning, and Preprocessing in R and Python"
+author: "Your Name"
+date: today
+format:
+  html:
+    self-contained: true
+    code-overflow: wrap
+  pdf:
+    titlepage: true
+    toc: true
+    toc-depth: 2
+    code-block-wrap: true
+execute:
+  echo: true
+  warning: false
+  message: false
+editor: source
+---
+
+# Introduction
+Write a short paragraph introducing this lab. This is designed to help you remember to practice literate programming in both R and Python, as well as to practice prompting.
+
+## Setting Up Your Python Environment
+This chunk tells Quarto which Python environment to use. It must run before any Python chunk, so keep it here near the top. If you named your Anaconda environment something other than `itec724` in Lab 1, change the name below.
+
+```{r}
+#| label: setup-python-env
+library(reticulate)
+use_condaenv("itec724", required = TRUE)
+```
+
+Confirm the `python:` line in this output points inside your `itec724` environment.
+
+```{r}
+#| label: check-python-config
+py_config()
+```
+
+## Section 1: R Example
+Write a short paragraph introducing this section of the lab.
+
+## R Example
+```{r}
+#| label: r-example
+summary(cars)
+```
+
+## Section 2: Python Example
+Write a short paragraph introducing this section of the lab.
+
+## Python Example
+```{python}
+#| label: py-example
+sum([1,2,3,4,5])
+```
+
+## Section 3: Prompting Practice
+Write a short paragraph introducing this section of the lab.
+
+## Your Work
+Continue here following the instructions and deliverables in `Lab4_Instructions.pdf`. Most deliverables you complete by following the worked code in the PDF; add them below in the order they appear. One step asks you to **Specify**, **Generate**, and **Verify**, and Part 5 asks you to hand wrangling work to a GenAI tool and then check what it produces. A slot for each of those is already in place below, in the order they appear in the lab. For each one, write your prediction before you run anything, paste the code the assistant gives you into the empty chunk, and then write what you found when you checked it.
+
+### Part 1: Primary Data Wrangling Verbs in dplyr and tidyr
+
+Deliverables 1 through 6 go here.
+
+### Part 2: Handling Missing Values with dplyr
+
+Deliverable 7 goes here.
+
+#### Deliverable 7b: Generate and Verify a Grouped Summary
+
+**Specify.** Written down before I generate anything:
+
+- Roughly how many carriers I expect in the result, and why:
+- Whether the worst average delay should be measured in minutes or hours:
+
+**Generate.**
+
+```{r}
+#| label: carrier-delay-generated
+# Paste the code Posit Assistant gave you here.
+```
+
+**Verify.** Three checks:
+
+1. Are any values `NA`? If so, what did the assistant leave out, and which carriers disappeared?
+2. Does the row count match my prediction?
+3. Are the numbers plausible as minutes?
+
+**Reflection.** Suppose the assistant had included `na.rm = TRUE` without mentioning it. The table would look clean and nothing on screen would tell me that records had been dropped. What would I need to check to know how many were excluded, and why is a clean-looking result not the same as a complete one?
+
+### Part 3: Practicing Data Wrangling on Real Text Mining Projects
+
+Deliverables 8 through 18 go here.
+
+### Part 4: Introduction to Data Wrangling in Python
+
+Deliverables 19 through 22 go here.
+
+### Part 5: Exploring with GenAI and Verifying with Code
+
+For each exercise, record the prompt, the model and version, the date, and a sample or description of the output.
+
+#### Exercise 1: Ask for a Wrangling Pipeline
+
+- **Prompt:**
+- **Model and version:**
+- **Date:**
+
+**Generate.**
+
+```{r}
+#| label: genai-pipeline-generated
+# Paste the code your GenAI tool gave you here.
+```
+
+**Verify.**
+
+- Did it remove stopwords?
+- How did it define "top three speakers," and is that how I would have defined it?
+- Does the output actually contain three speakers and ten words each?
+
+#### Exercise 2: The Ambiguous Request
+
+- **Prompt used ("Clean up my text data."):**
+- **Model and version:**
+- **Date:**
+- **Output:**
+
+**What it assumed.** Which operations it chose, in what order, and what it decided "clean" meant:
+
+**The prompt I should have asked**, naming the specific operations and the order I want them in:
+
+#### Exercise 3: Reflection
+
+My reflection:
+
+- Which wrangling steps was I comfortable delegating to AI, and which would I want to write and check myself?
+- Wrangling decisions are invisible in the final result. A chart does not show which rows were dropped. How does that change how carefully I need to verify wrangling code compared with plotting code?

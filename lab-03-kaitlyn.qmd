@@ -1,0 +1,1580 @@
+---
+title: "Lab 3: Data Collection, Webscraping, and REGEX in R and Python"
+author: "Kaitlyn King"
+date: today
+format:
+  html:
+    self-contained: true
+    code-overflow: wrap
+  pdf:
+    titlepage: true
+    toc: true
+    toc-depth: 2
+    code-block-wrap: true
+execute:
+  dir: "/Users/kaitlynking/course-fall-2026/labs/lab3"
+  echo: true
+  warning: false
+  message: false
+editor: source
+---
+
+# Introduction
+Write a short paragraph introducing this lab. This is designed to help you remember to practice literate programming in both R and Python, as well as to practice prompting.
+This lab focuses on the workflows required to collect, import, and validate text data across both R and Python environments. We practice importing complex data using the `tm` package, constructing precise string filters with Regular Expressions (`regex`), and navigating webscraping and collecting social media data. 
+
+# Setting Up Your Python Environment
+This chunk tells Quarto which Python environment to use. It must run before any Python chunk, so keep it here near the top. If you named your Anaconda environment something other than `itec724` in Lab 1, change the name below.
+
+```{r}
+#| label: setup-python-env
+library(reticulate)
+use_condaenv("itec724", required = TRUE)
+```
+
+Confirm the `python:` line in this output points inside your `itec724` environment.
+
+```{r}
+#| label: check-python-config
+py_config()
+
+
+#Loading in packages
+library(rvest)
+library(tm)
+library(readr)
+library(tm.plugin.mail)
+library(RSelenium)
+library(dplyr)
+library(xml2)
+library(tidyverse)
+library(tidytext)
+library(RedditExtractoR)
+library(bskyr)
+library(rtoot)
+
+```
+
+## Section 1: R Example
+Write a short paragraph introducing this section of the lab.
+
+This section provides an example of using R to work with data. The example uses the built-in cars dataset and the summary() function.
+
+
+## R Example
+```{r}
+#| label: r-example
+summary(cars)
+```
+
+## Section 2: Python Example
+Write a short paragraph introducing this section of the lab.
+
+This section provides an example of using Python within the same workflow. The example uses a sum calculation.
+
+## Python Example
+```{python}
+#| label: py-example
+sum([1,2,3,4,5])
+```
+
+## Section 3: Prompting Practice
+Write a short paragraph introducing this section of the lab.
+This section explores the workflow of using GenAI as a programming assistant for text mining, including properly structuring instructions, providing explicit examples, and generating predictable, syntactically correct code.
+
+## A Note on Credentials
+
+Lab 3 is the first lab where you authenticate to an outside service. Your BlueSky App Password never goes into this file. You store it once in the Console with `keyring::key_set()`, and the chunks that need it read both your handle and your password back out of the keyring, so there is nothing to type into the document and nothing that can fall out of sync. This file gets rendered to PDF and pushed to GitHub, and anything written in it is permanent and visible. Follow the pattern in the instructions exactly.
+
+## Your Work
+Continue here following the instructions and deliverables in `lab3_Instructions.pdf`. Most deliverables you complete by following the worked code in the PDF; add them below in the order they appear. Two steps ask you to **Specify**, **Generate**, and **Verify**, and Part 7 asks you to explore with a GenAI tool and then check what it gives you. A slot for each of those is already in place below, in the order they appear in the lab. For each one, write your prediction before you run anything, paste the code the assistant gives you into the empty chunk, and then write what you found when you checked it.
+
+# Part 1: Importing Data Using the tm Package
+
+Deliverables 1 through 4 go here.
+
+1: Review File Types
+
+```{r}
+#getReaders()
+
+#Word
+#readDOC()
+
+#PDF
+#readPDF()
+
+#Plaintext:
+#readPlain()
+
+#HTML:
+#readXML()
+
+#Email:
+#library(tm.plugin.mail)
+#readMail()
+```
+
+2: Getting and Setting Working Directory
+
+```{r}
+#getwd()
+#setwd("/Users/kaitlynking/course-fall-2026/labs/lab3")
+
+#?getwd
+#?setwd
+```
+
+3: Importing Tab Delimited Files: Prepare Trump Impeachment Object
+
+```{r}
+#trump1 <- read.delim("data/impeach.tab", stringsAsFactors = FALSE)
+#trump2 <- read.delim("/Users/kaitlynking/course-fall-2026/labs/lab3/data/impeach.tab", stringsAsFactors = FALSE)
+#trump3 <- read_tsv("data/impeach.tab")
+
+#class(trump1)
+#[1] "data.frame"
+#class(trump2)
+#[1] "data.frame"
+#class(trump3)
+#[1] "spec_tbl_df" "tbl_df"      "tbl"        [4] "data.frame" 
+```
+
+4: Import and Inspect a Folder of .txt files Using TM: IGF Bali Transcripts
+
+```{r}
+#igfbali <- Corpus(DirSource("data/txt_data"), readerControl = list(reader=readPlain))
+
+#inspect(igfbali[1])
+#class(igfbali)
+#[1] "SimpleCorpus" "Corpus"  
+
+#summary(igfbali[1])
+#Length
+#1 6th Meeting of the Dynamic Coalition on Internet and #Climate Change.txt 2     
+#                                                          #                Class            
+#1 6th Meeting of the Dynamic Coalition on Internet and #Climate Change.txt PlainTextDocument
+#                                                          #                Mode
+#1 6th Meeting of the Dynamic Coalition on Internet and #Climate Change.txt list
+
+#length(igfbali)
+```
+
+Why do we use readPlain in our argument?
+The files are plain text documents (.txt)
+
+What is the class of the igfbali object?
+"SimpleCorpus" "Corpus"
+
+How many IGF Bali transcripts were imported into the igfbali corpus?
+63 transcripts
+
+
+# Part 2: Regular Expressions (REGEX)
+
+Deliverables 5 through 7 go here.
+
+5: Create Objects Containing a Vector of Characters and Explore using Regex
+
+```{r}
+animals <- c("jaguar", "jay", "bat")
+
+str_detect(animals, "j")
+#[1]  TRUE  TRUE FALSE
+#the first two words have "j" in it
+
+str_extract(animals, "j")
+#[1] "j" "j" NA 
+
+str_locate(animals, "j")
+#     start end
+#[1,]     1   1
+#[2,]     1   1
+#[3,]    NA  NA
+#J is the first character of the first and second words
+
+help(package = "stringr")
+
+str_detect(animals, "jag")
+#[1]  TRUE FALSE FALSE
+
+wows <- c("wow", "WoW", "WOW")
+str_detect(wows, "WoW")
+#[1] FALSE  TRUE FALSE
+```
+
+6: Understanding and Using the Regex Meta Characters
+
+```{r}
+math <- c("1=2", "14+5", "3-5")
+
+#str_detect(math, "+")
+#Error
+
+str_detect(math, "\\+")
+#[1] FALSE  TRUE FALSE
+
+strings <- c("cat", "cut", "cue")
+str_extract(strings, "c.")
+#[1] "ca" "cu" "cu"
+
+str_extract(strings, "c.t")
+#[1] "cat" "cut" NA  
+
+strings2 <- c("a", "b", "c")
+str_detect(strings2, "[ac]")
+#[1]  TRUE FALSE  TRUE
+
+numbers <- c("1", "2", "3", "4", "5", "6", "7", "8", "9")
+str_detect(numbers, "[2-7]")
+#[1] FALSE  TRUE  TRUE  TRUE  TRUE  TRUE  TRUE [8] FALSE FALSE
+
+sentence <- "This is a long sentence with 2 numbers with 1 digits."
+str_locate_all(sentence, "[1-2a-b]")
+#     start end
+#[1,]     9   9
+#[2,]    30  30
+#[3,]    35  35
+#[4,]    45  45
+
+col <- c("colour", "color", "farver")
+str_detect(col, "colou?r")
+#[1]  TRUE  TRUE FALSE
+
+sentences <- c("The year was 1776.", "Alexander Hamilton died at 47.")
+str_extract(sentences, "\\d{4}")
+#[1] "1776" NA    
+```
+
+How would you interpret this (str_locate_all(sentence, "[1-2a-b]")) output? What does the “start” and “end” indicate, and what do the numbers mean?
+
+"Start" and "end" indicate the exact character positions where a matching character was found. The 9th character in the sentence is the letter "a" in the word "a". The 30th character is the number "2". he 35th character is the letter "b" in the word "numbers". The 45th character is the number "1".
+
+7: Understanding and Using the Regex Anchors
+
+```{r}
+seasons <- c("The summer is hot this year", "The spring is a lovely time", "Winter is my favorite time of the year", "Fall is a time of peace")
+
+str_detect(seasons, "^The")
+#[1]  TRUE  TRUE FALSE FALSE
+str_extract(seasons, "^The")
+#[1] "The" "The" NA    NA   
+str_detect(seasons, "year$")
+#[1]  TRUE FALSE  TRUE FALSE
+
+folder_names <- c("analysis", "data-raw", "data", "R")
+str_detect(folder_names, "^data$")
+#[1] FALSE FALSE  TRUE FALSE
+```
+
+#### Deliverable 7b: Generate and Verify a Regular Expression
+
+You want a regular expression that matches a United States phone number written in any of these forms: 202-885-2400, (202) 885-2400, or 202.885.2400. 
+
+**Specify.** Two strings that **should** match my phone number pattern, and two that **should not**, written down before I generate anything:
+
+- Should match: 202-885-2400
+- Should match: 202.885.2400
+- Should not match: 2024-10-04
+- Should not match: 12-345-6789
+
+**Generate.**
+Prompt: Provide a regular expression for R that matches a US phone number written in any of these three specific forms: 202-885-2400, (202) 885-2400, or 202.885.2400.
+
+```{r}
+#| label: regex-phone-generated
+# Paste the pattern Posit Assistant gave you, then test it:
+
+phones <- c("202-885-2400", "(202) 885-2400", "202.885.2400", "202-885.2400", "2028852400")
+
+# Option 1: Explicit OR pattern (strict & clear)
+pattern1 <- "^(\\d{3}-\\d{3}-\\d{4}|\\(\\d{3}\\) \\d{3}-\\d{4}|\\d{3}\\.\\d{3}\\.\\d{4})$"
+
+# Option 2: Compact pattern using backreference for separators
+pattern2 <- "^(\\d{3}([-.])\\d{3}\\2\\d{4}|\\(\\d{3}\\) \\d{3}-\\d{4})$"
+
+grepl(pattern1, phones)
+#[1]  TRUE  TRUE  TRUE FALSE FALSE
+grepl(pattern2, phones)
+#[1]  TRUE  TRUE  TRUE FALSE FALSE
+```
+
+**Verify.** Reading the logical output position by position: what matched that should have, and what matched that should not have? Did it accept the date?
+
+```{r}
+phone_pattern <- "\\(?\\d{3}\\)?[-. ]\\d{3}[-.]\\d{4}"
+test_strings <- c("202-885-2400", "(202) 885-2400", "202.885.2400", "2028852400", "2024-10-04", "call me maybe")
+str_detect(test_strings, phone_pattern)
+#[1]  TRUE  TRUE  TRUE FALSE FALSE FALSE
+```
+
+**Reflection.** The assistant almost certainly did not ask me what should *not* match. Why does that matter, and what does it tell me about how to prompt for a regular expression in the future?
+
+The first three matched (the formats specified), and the last three did not (unformatted 10 digit number, date, text). 
+
+AI tools like Posit Assistant can only optimize for the constraints that are explicitly provided. When prompting for regular expressions, one should  include a  list of negative constraints alongside the target examples.
+
+### Part 3: Web Scraping
+
+Deliverables 8 through 10 go here.
+
+8: Reading html files into R and Manipulating with readr
+
+```{r}
+weatherlink <- read_html("https://forecast.weather.gov/MapClick.php?lat=38.95604000000003&lon=-77.11782999")
+
+weatherlink <- read_html("https://forecast.weather.gov/MapClick.php?lat=38.95604000000003&lon=-77.11782999999997#.XFozMs9KjUI")
+
+
+forecasthtml <- html_nodes(weatherlink, "detailed-forecast-body b, .forecast-text")
+
+forecasttext <- html_text(forecasthtml)
+
+forecasttext
+
+#[1] "A chance of showers before 2pm.  Mostly cloudy, with a high near 73. Northwest wind around 5 mph.  Chance of precipitation is 30%."
+# [2] "Patchy fog after 5am.  Otherwise, partly cloudy, with a low around 58. Calm wind. " 
+# ...
+
+paste(forecasttext, collapse = " ")
+#[1] "A chance of showers before 2pm.  Mostly cloudy, with a high near 73. Northwest wind around 5 mph.  Chance of precipitation is 30%. Patchy fog after 5am.  Otherwise, partly cloudy, with a low around 58. Calm wind.  Patchy fog before 7am.  Otherwise, mostly sunny, with a high near 81. Calm wind becoming southwest around 6 mph in the afternoon.  Partly cloudy, with a low around 62. South wind 3 to 5 mph.  Sunny, with a high near 85. Southwest wind 3 to 5 mph.  Mostly clear, with a low around 63. Mostly sunny, with a high near 86. A slight chance of showers after 2am.  Mostly cloudy, with a low around 63. Chance of precipitation is 20%. A chance of showers, mainly after 2pm.  Mostly cloudy, with a high near 73. Chance of precipitation is 40%. Showers likely, mainly after 8pm.  Mostly cloudy, with a low around 59. Chance of precipitation is 60%. Showers likely.  Cloudy, with a high near 68. Chance of precipitation is 60%. A chance of showers.  Mostly cloudy, with a low around 55. Chance of precipitation is 40%. A slight chance of showers.  Partly sunny, with a high near 66. Chance of precipitation is 20%."
+
+```
+
+9: Webscraping with Given CSS Fields
+
+```{r}
+starwars <- read_html("https://rvest.tidyverse.org/articles/starwars")
+
+films <- starwars %>%
+  html_elements("section")
+films
+
+#{xml_nodeset (7)}
+#[1] <section><h2 data-id="1">\nThe Phanto ...
+#[2] <section><h2 data-id="2">\nAttack of  ...
+#[3] <section><h2 data-id="3">\nRevenge of ...
+#[4] <section><h2 data-id="4">\nA New Hope ...
+#[5] <section><h2 data-id="5">\nThe Empire ...
+#[6] <section><h2 data-id="6">\nReturn of  ...
+#[7] <section><h2 data-id="7">\nThe Force  ...
+
+title <- films %>%
+  html_element("h2") %>%
+  html_text2()
+title
+#[1] "The Phantom Menace"     
+#[2] "Attack of the Clones"   
+#[3] "Revenge of the Sith"    
+#[4] "A New Hope"             
+#[5] "The Empire Strikes Back"
+#[6] "Return of the Jedi"     
+#[7] "The Force Awakens"   
+
+episode <- films %>%
+  html_element("h2") %>%
+  html_attr("data-id") %>%
+  readr::parse_integer()
+episode
+#[1] 1 2 3 4 5 6 7
+
+```
+
+10: Webscraping Tabular Data
+
+```{r}
+html <- read_html("https://en.wikipedia.org/w/index.php?title=The_Lego_Movie&oldid=998422565")
+
+html %>%
+  html_element(".tracklist") %>%
+  html_table()
+
+## A tibble: 29 × 4
+#   No.   Title         `Performer(s)` Length
+#   <chr> <chr>         <chr>          <chr> 
+# 1 1.    "\"Everythin… "Tegan and Sa… 2:43  
+# 2 2.    "\"Prologue\… ""             2:28  
+# 3 3.    "\"Emmett's … ""             2:00  
+# 4 4.    "\"Emmett Fa… ""             1:11  
+# 5 5.    "\"Escape\""  ""             3:26  
+# 6 6.    "\"Into the … ""             1:00  
+# 7 7.    "\"Wyldstyle… ""             1:21  
+# 8 8.    "\"Emmett's … ""             2:17  
+# 9 9.    "\"The Trans… ""             1:46  
+#10 10.   "\"Saloons a… ""             3:38  
+## ℹ 19 more rows
+
+```
+
+#### Deliverable 10b: Generate and Verify a Scraper
+
+**Specify.** The number of cast members I counted in the browser before generating anything: 13 listed as bullet points, with 5 other smaller/guest roles
+
+**Generate.**
+Scrape the cast list from the Lego Movie Wikipedia page, the URL is: https://en.wikipedia.org/w/index.php?title=The_Lego_Movie&oldid=998422565 .
+
+```{r}
+#| label: scrape-cast-generated
+#| eval: false
+# Paste the code Posit Assistant gave you here.
+
+url <- "https://en.wikipedia.org/w/index.php?title=The_Lego_Movie&oldid=998422565"
+page <- read_html(url)
+
+# Search for Cast heading or section
+# In Wikipedia HTML, heading ID is usually "Cast"
+cast_nodes <- page |> html_nodes("#Cast")
+print(cast_nodes)
+
+# Find elements following #Cast header
+# Typically, cast is listed as <ul> or <li> under the Cast section, or in a table
+cast_section <- page |> 
+  html_elements(xpath = "//h2[span[@id='Cast']]/following-sibling::ul[1]//li") |> 
+  html_text()
+
+head(cast_section, 20)
+
+# Let's inspect sibling nodes after h2#Cast or h2 with id Cast / span with id Cast
+siblings <- page |> 
+  html_elements(xpath = "//*[@id='Cast']/following-sibling::*") |> 
+  html_name()
+
+print(head(siblings, 10))
+
+# Also check text of siblings following h2#Cast or h2 containing Cast
+cast_ul <- page |> 
+  html_elements(xpath = "//*[@id='Cast']/following-sibling::ul[1]/li") |> 
+  html_text()
+
+print(head(cast_ul, 20))
+
+# Or check if it's nested inside a div or something
+cast_ul2 <- page |> 
+  html_elements(xpath = "//*[@id='Cast']/following-sibling::*[self::ul or self::div][1]//li") |> 
+  html_text()
+
+print(head(cast_ul2, 20))
+
+# Let's inspect elements following h2 with id="Cast" or span with id="Cast"
+# In Wikipedia HTML structure:
+cast_node <- page |> html_element("#Cast")
+
+# Siblings following Cast:
+following <- page |> 
+  html_elements(xpath = "//h2[span[@id='Cast']] /following-sibling::*")
+
+# Print tag names and text preview of first 10 following siblings
+tibble(
+  tag = html_name(following[1:15]),
+  text = str_trunc(html_text(following[1:15]), 80),
+  class = html_attr(following[1:15], "class")
+)
+
+cast_node <- page |> html_element("#Cast")
+print(cast_node)
+#{html_node}
+#<h2 id="Cast">
+#NULL
+print(html_name(cast_node))
+#[1] "h2"
+print(xml2::xml_parent(cast_node))
+#{html_node}
+#<div class="mw-heading mw-heading2">
+#[1] <h2 id="Cast">Cast</h2>
+
+# Let's inspect all h2 elements and their text / ids
+h2s <- page |> html_elements("h2")
+tibble(
+  id = html_attr(h2s, "id"),
+  text = html_text(h2s)
+)
+
+## A tibble: 12 × 2
+#   id             text          
+#   <chr>          <chr>         
+# 1 <NA>           Contents      
+# 2 Plot           Plot          
+# 3 Cast           Cast          
+# 4 Production     Production    
+# 5 Soundtrack     Soundtrack    
+# 6 Release        Release       
+# 7 Reception      Reception     
+# 8 Video_game     Video game    
+# 9 Franchise      Franchise     
+#10 Notes          Notes         
+#11 References     References    
+#12 External_links External links
+
+# Find elements following the div containing h2#Cast up to the next h2 div
+cast_div <- page |> html_element("div:has(> #Cast)")
+print(cast_div)
+#{html_node}
+#<div class="mw-heading mw-heading2">
+#[1] <h2 id="Cast">Cast</h2>
+
+# Get following siblings of cast_div until next div.mw-heading2
+cast_elements <- page |> 
+  html_elements(xpath = "//div[h2[@id='Cast']]/following-sibling::*[following-sibling::div[h2[@id='Production']]]")
+
+tibble(
+  tag = html_name(cast_elements),
+  class = html_attr(cast_elements, "class"),
+  text = str_trunc(html_text(cast_elements), 100)
+)
+## A tibble: 0 × 3
+# ℹ 3 variables: tag <chr>, class <chr>,
+#   text <chr>
+
+following_nodes <- page |> 
+  html_elements(xpath = "//div[h2[@id='Cast']]/following-sibling::*")
+
+tibble(
+  index = seq_along(following_nodes[1:10]),
+  tag = html_name(following_nodes[1:10]),
+  class = html_attr(following_nodes[1:10], "class"),
+  text = str_trunc(html_text(following_nodes[1:10]), 80)
+)
+
+#Error:Expecting an external pointer: [type=NULL]
+#And then repeatedly timed out
+```
+
+**Verify.** Three checks:
+
+1. Does the row count match what I counted in the browser?
+2. Are the values actually cast members, or a different part of the page?
+3. Did it invent a CSS selector? How could it have known the right one, and what does that imply about scraping a page it has not memorized?
+
+The Posit Assistant failed to fully produce and execute a code-- I tried this a few times with edits to the prompt, but it repeatedly tried to return the above code, ran into the same error, and timed out.
+
+The row count did not match and the values were not actually cast members, as the script attempted to deal with nodes and structural texts instead of getting to actor strings. It did try to invent a CSS selector based on general training memory, failing to navigate the architecture of the actual Wikipedia page. This experience illustratef that an AI cannot see a web document in real time and just predicts highly probable selectors based on patterns it has previously memorized. 
+
+# Part 4: Collecting Primary Social Media Data
+
+Deliverables 11 through 13 go here. Remember that your App Password is read from the keyring, not typed into this file.
+
+11: Prepare the RedditExtractoR Package
+
+```{r}
+library(RedditExtractoR)
+```
+
+12: Extract Data by Exploring Reddit and Specific Subreddits
+
+```{r}
+#| label: find-peloton-subreddits
+#| eval: false
+pelosubred <- find_subreddits("peloton")
+pelosubred
+
+#Warning message:
+#In file(con, "r") :
+#  cannot open URL 'https://www.reddit.com/subreddits/search.json?limit=100&q=peloton': HTTP status was '403 Forbidden'
+#Error in `h()`:
+#! error in evaluating the argument 'content' in selecting a method for function 'fromJSON': cannot open the connection to 'https://www.reddit.com/subreddits/search.json?limit=100&q=peloton'
+
+```
+
+Collecting Social Media Data from BlueSky
+
+```{r}
+#| label: bluesky-analysis
+#| eval: false
+library(tidyverse)
+library(httr)
+library(jsonlite)
+
+# Create function to authenticate to BlueSky and Receive a BlueSky AT token
+get_bluesky_token <- function(handle, password) {
+  response <- POST(
+    "https://bsky.social/xrpc/com.atproto.server.createSession",
+    body = list(
+      identifier = handle,
+      password = password
+    ),
+    encode = "json"
+  )
+
+  token <- fromJSON(rawToChar(response$content))$accessJwt
+  return(token)
+}
+
+# Create functions to allow us to retreive data from BlueSky
+# Function to get profile data
+get_profile <- function(token, handle) {
+  response <- GET(
+    paste0("https://bsky.social/xrpc/app.bsky.actor.getProfile?actor=", handle),
+    add_headers(Authorization = paste("Bearer", token))
+  )
+
+  profile_data <- fromJSON(rawToChar(response$content))
+
+  #Create tibble with profile information
+  profile_tibble <- tibble(
+    handle = profile_data$handle,
+    display_name = profile_data$displayName,
+    description = profile_data$description,
+    followers_count = profile_data$followersCount,
+    follows_count = profile_data$followsCount,
+    posts_count = profile_data$postsCount,
+    created_at = profile_data$createdAt,
+    indexed_at = profile_data$indexedAt
+  )
+
+  return(profile_tibble)
+}
+
+#Function to get posts
+get_posts <- function(token, handle, limit = 10) {
+  response <- GET(
+    paste0("https://bsky.social/xrpc/app.bsky.feed.getAuthorFeed?actor=", handle),
+    add_headers(Authorization = paste("Bearer", token))
+  )
+  
+  posts_data <- fromJSON(rawToChar(response$content))$feed
+  
+  # Create tibble with posts information
+  posts_tibble <- tibble(
+    text = posts_data$post$record$text,
+    created_at = posts_data$post$record$createdAt,
+    like_count = posts_data$post$likeCount,
+    repost_count = posts_data$post$repostCount,
+    reply_count = posts_data$post$replyCount
+  ) %>%
+    head(limit)
+    
+  return(posts_tibble)
+}
+```
+
+
+Keyring and password in console
+
+               service                username
+1 bluesky_app_password kaitlynking.bsky.social
+
+```{r}
+#| label: bluesky-pass
+#| eval: false
+# Nothing to edit here. Your handle is read back out of the keyring, so it always matches the entry your password is stored under.
+keys <- keyring::key_list("bluesky_app_password")
+
+if (nrow(keys) == 0) {
+  stop("No keyring entry named 'bluesky_app_password'. Run this in the Console:\n",
+  ' keyring::key_set("bluesky_app_password", username = "your.handle.bsky.social")')
+}
+if (nrow(keys) > 1) {
+  stop("More than one handle is stored under 'bluesky_app_password': ",
+      paste(keys$username, collapse = ", "),
+      "\nDelete the one you do not want with keyring::key_delete(), ",
+      "or set `handle` by hand below.")
+}
+
+handle <- keys$username[1]
+password <- keyring::key_get("bluesky_app_password", username = handle)
+handle # confirmed handle: kaitlynking.bsky.social
+
+token <- get_bluesky_token(handle, password)
+
+
+
+# Get profile data
+target_handle <- "joycewhitevance.bsky.social"
+profile_data <- get_profile(token, target_handle)
+print("Profile Data:")
+#[1] "Profile Data:"
+
+print(profile_data)
+
+#issue from here with printing -> # A tibble: 0 × 0 (authentication failure, get_bluesky_token(handle, password) returned a NULL object)
+
+# Get posts data
+posts_data <- get_posts(token, target_handle, limit = 10)
+print("\nPosts Data:")
+#[1] "\nPosts Data:"
+print(posts_data)
+
+# Basic analysis
+posts_summary <- posts_data %>%
+  summarise(
+    avg_likes = mean(like_count),
+    avg_reposts = mean(repost_count),
+    total_posts = n()
+)
+print("\nPosts Summary:")
+
+print(posts_summary)
+
+# Create some visualizations
+ggplot(posts_data, aes(x = created_at, y = like_count)) +
+  geom_line() +
+  geom_point() +
+  theme_minimal() +
+  labs(title = "Likes Over Time",
+      x = "Creation Date",
+      y = "Number of Likes")
+
+# Engagement distribution
+posts_data %>%
+  pivot_longer(cols = c(like_count, repost_count, reply_count),
+              names_to = "engagement_type",
+               values_to = "count") %>%
+   ggplot(aes(x = engagement_type, y = count)) +
+   geom_boxplot() +
+   theme_minimal() +
+   labs(title = "Distribution of Engagement Types",
+        x = "Engagement Type",
+        y = "Count")
+
+
+```
+
+13: Prepare the rtoot Package and Authenticate with the Public API
+
+```{r}
+#| label: mastodon-analysis
+#| eval: false
+library(rtoot)
+
+auth_setup(
+  instance = "mastodon.social",
+  type = NULL,
+  name = NULL,
+  path = NULL,
+  clipboard = FALSE,
+  verbose = TRUE,
+  browser = TRUE
+)
+
+auth_setup(
+  instance = "twit.social",
+  type = NULL,
+  name = NULL,
+  path = NULL,
+  clipboard = FALSE,
+  verbose = TRUE,
+  browser = TRUE
+)
+
+#Extract data from the fediverse based on a specific hashtag (budget)
+stream_timeline_hashtag(hashtag = "budget")
+
+#The requested URL returned error: 429 Too Many Requests - blocking public unauthenticated streaming connections; waiting for account creation approval
+
+#Because the streaming pipeline was blocked, a JSON file was never saved. f the stream had succeeded, the printed console path would be handled here:
+
+# stream_timeline_hashtag() prints the path to the file it wrote.
+# Copy that path into parse_stream() below.
+budgethash <- parse_stream("paste-the-path-printed-above.json")
+
+masto_general <- get_instance_general(instance = "mastodon.social")
+masto_general
+
+mastoactivity <- get_instance_activity(instance = "mastodon.social")
+mastoactivity
+
+mastotrends <- get_instance_trends(instance = "mastodon.social")
+mastotrends
+
+# Console, once. Collect, then save into the lab's data folder.
+masto_general <- get_instance_general(instance = "mastodon.social")
+mastoactivity <- get_instance_activity(instance = "mastodon.social")
+mastotrends <- get_instance_trends(instance = "mastodon.social")
+saveRDS(masto_general, "data/mastodon_general.rds")
+write_csv(mastoactivity, "data/mastodon_activity.csv")
+write_csv(mastotrends, "data/mastodon_trends.csv")
+
+f <- "data/mastodon_general.rds"
+if (file.exists(f)) {
+  masto_general <- readRDS(f)
+  str(masto_general, max.level = 1)
+} else {
+  cat("NOT FOUND:", f, "\n",
+      "Run the Console block above to collect and save it.\n")
+}
+
+f <- "data/mastodon_activity.csv"
+if (file.exists(f)) {
+  mastoactivity <- read_csv(f)
+  mastoactivity
+} else {
+  cat("NOT FOUND:", f, "\n",
+      "Run the Console block above to collect and save it.\n")
+}
+
+f <- "data/mastodon_trends.csv"
+if (file.exists(f)) {
+  mastotrends <- read_csv(f)
+  mastotrends
+} else {
+  cat("NOT FOUND:", f, "\n",
+      "Run the Console block above to collect and save it.\n")
+}
+
+#Once you are authenticated as a user, and have the user ID Number you would like to explore, uou should be able to use the following functions to get the followers of that account, those accounts it is following, and the status updates.
+id <- "AddTheUserIDNumberYouWantToExploreHere"
+get_account_followers(id)
+get_account_following(id)
+get_account_statuses(id)
+id <- "109302436954721982"
+get_account_followers(id)
+get_account_following(id)
+get_account_statuses(id)
+```
+
+### Part 5: Analyzing Secondary Social Media Data
+
+Deliverables 14 through 18 go here.
+
+14: Creating the IRA Data Object
+
+```{r}
+library(tidyverse)
+
+#ira_tweets <- read_csv("data/IRAhandle_tweets_1.csv")
+ira_tweets <- read_csv("/Users/kaitlynking/course-fall-2026/labs/lab3/data/IRAhandle_tweets_1.csv")
+
+head(ira_tweets)
+# A tibble: 6 × 21
+#  external_author_id author         content region language publish_date harvested_date following
+#               <dbl> <chr>          <chr>   <chr>  <chr>    <chr>        <chr>              <dbl>
+#1            1.65e 9 ACEJINEV       Cops c… Unite… English  7/15/2017 9… 7/15/2017 9:34       778
+#2            2.53e 9 ALEKSEY_SOKOL_ США ош… Unkno… Russian  10/9/2016 1… 10/9/2016 13:…      1702
+#3            1.65e 9 ALECMOOOOODY   After … Unite… English  7/18/2017 1… 7/18/2017 16:…       507
+#4            2.24e 9 ALLAHOMORE     В рест… Unkno… Russian  12/23/2015 … 12/23/2015 6:…        94
+#5            8.95e17 ANGEELISTR     LarryS… Unkno… English  8/16/2017 1… 8/16/2017 19:…        23
+#6            1.68e 9 AMELIEBALDWIN  '@Real… Unite… English  10/20/2016 … 10/20/2016 12…      1933
+# ℹ 13 more variables: followers <dbl>, updates <dbl>, post_type <chr>, account_type <chr>,
+#   retweet <dbl>, account_category <chr>, new_june_2018 <dbl>, alt_external_id <dbl>,
+#   tweet_id <dbl>, article_url <chr>, tco1_step1 <chr>, tco2_step1 <chr>, tco3_step1 <chr>
+
+tail(ira_tweets)
+# A tibble: 6 × 21
+#  external_author_id author        content  region language publish_date harvested_date following
+#               <dbl> <chr>         <chr>    <chr>  <chr>    <chr>        <chr>              <dbl>
+#1            1.69e 9 ARCHIEOLIVERS "Nigel … Unite… English  2/4/2017 9:… 2/4/2017 9:20       3330
+#2            8.95e17 AMIISTRS      "RT mit… Unkno… English  8/16/2017 1… 8/16/2017 15:…        29
+#3            1.71e 9 ARONS_KWENDE  "Клопп … Unite… Russian  10/8/2015 2… 10/8/2015 21:…       668
+#4            8.95e17 ANTONRUMSS    "RT cru… Unkno… English  8/17/2017 2… 8/17/2017 23:…      1019
+#5            8.95e17 ARIAANST      "#Pokem… Unkno… English  8/8/2017 10… 8/8/2017 10:56        25
+#6            1.65e 9 ACEJINEV      "Why we… Unite… English  1/2/2017 19… 1/2/2017 19:19       792
+# ℹ 13 more variables: followers <dbl>, updates <dbl>, post_type <chr>, account_type <chr>,
+#   retweet <dbl>, account_category <chr>, new_june_2018 <dbl>, alt_external_id <dbl>,
+#   tweet_id <dbl>, article_url <chr>, tco1_step1 <chr>, tco2_step1 <chr>, tco3_step1 <chr>
+
+class(ira_tweets)
+#[1] "spec_tbl_df" "tbl_df"      "tbl"         "data.frame" 
+
+```
+
+15: Using the count() function, determine how many tweets are from each
+region in the dataset?
+
+```{r}
+ira_tweets %>%
+  count(region)
+
+# A tibble: 12 × 2
+#   region                   n
+#   <chr>                <int>
+# 1 Azerbaijan            1285
+# 2 Germany                126
+# 3 Iraq                     1
+# 4 Israel                 128
+# 5 Italy                 1350
+# 6 Russian Federation     266
+# 7 Ukraine                263
+# 8 United Arab Emirates  1935
+# 9 United Kingdom         118
+#10 United States        32631
+#11 Unknown              11885
+#12 NA                      12
+
+```
+
+16: How many tweets are from each language in the dataset?
+
+```{r}
+ira_tweets %>%
+  count(language)
+
+# A tibble: 46 × 2
+#   language      n
+#   <chr>     <int>
+# 1 Albanian     14
+# 2 Arabic      119
+# 3 Bulgarian   127
+# 4 Catalan      21
+# 5 Croatian      9
+# 6 Czech         1
+# 7 Danish        1
+# 8 Dutch        44
+# 9 English   38948
+#10 Estonian     21
+# ℹ 36 more rows
+# ℹ Use `print(n = ...)` to see more rows
+
+```
+
+17: What are the account types in the dataset, and how many tweets are
+from each account type in the dataset?
+
+```{r}
+ira_tweets %>%
+  count(account_type)
+
+# A tibble: 11 × 2
+#   account_type     n
+#   <chr>        <int>
+# 1 ?              133
+# 2 Arabic          98
+# 3 Commercial      79
+# 4 German         250
+# 5 Hashtager     5619
+# 6 Italian       1350
+# 7 Koch            78
+# 8 Left          7362
+# 9 Right        23409
+#10 Russian       9223
+#11 local         2399
+
+```
+
+18: What are the account categories in the dataset, and how many tweets
+are from each account category in the dataset?
+
+```{r}
+ira_tweets %>%
+  count(account_category)
+
+# A tibble: 8 × 2
+#  account_category     n
+#  <chr>            <int>
+#1 Commercial          79
+#2 Fearmonger          78
+#3 HashtagGamer      5619
+#4 LeftTroll         7362
+#5 NewsFeed          2399
+#6 NonEnglish       10921
+#7 RightTroll       23409
+#8 Unknown            133
+
+```
+
+# Part 6: Webscraping and REGEX in Python
+
+Setting up (Anaconda Navigator)
+
+Deliverables 19 through 23 go here.
+
+19: Using Regex in Python
+
+```{python}
+import re
+
+text = "The rain in Spain"
+if re.search("rain", text):
+  print("Yes, there is at least one match!")
+else:
+  print("No match")
+
+#Yes, there is at least one match!
+
+text = "The rain in Spain falls mainly in the plain!"
+matches = re.findall("ain", text)
+print(matches)
+
+#['ain', 'ain', 'ain', 'ain']
+
+text = "The rain in Spain"
+split_text = re.split("\s", text)
+print(split_text)
+
+#['The', 'rain', 'in', 'Spain']
+
+text = "The rain in Spain"
+replaced_text = re.sub("Spain", "France", text)
+print(replaced_text)
+
+#The rain in France
+```
+
+Bluesky
+
+```{python}
+#| label: python-bluesky
+#| eval: false
+# Import required packages
+from atproto import Client
+import pandas as pd
+from datetime import datetime
+import json
+
+# Create client and authenticate. The credentials come from the keyring,
+# by way of the R objects above, so nothing secret appears in this file.
+client = Client()
+client.login(r.handle, r.password)
+
+#Get profile information
+profile = client.get_profile("stacykratochvil.bsky.social")
+print("\nProfile data:")
+
+print(profile)
+
+#Get recent posts from a user
+#Note: feed_generator is optional, defaults to "bsky.app"
+posts = client.get_author_feed(actor="stacykratochvil.bsky.social", limit=5)
+print("\nRecent posts:")
+
+for post in posts.feed:
+    record = post.post.record
+    print(f"\nPost text: {record.text}")
+    print(f"Time: {record.created_at}")
+    print(f"Likes: {post.post.like_count}")
+    print(f"Reposts: {post.post.repost_count}")
+
+#Get followers
+followers = client.app.bsky.graph.get_followers({"actor": "stacykratochvil.bsky.social", "limit"})
+print("\nFollowers:")
+
+for follower in followers.followers:
+    print(f"\nHandle: {follower.handle}")
+    print(f"Display name: {follower.display_name}")
+
+#Search for posts
+results = client.app.bsky.feed.search_posts({"q": "data science", "limit": 5})
+print("\nSearch results:")
+
+for post in results.posts:
+    print(f"\nAuthor: {post.author.handle}")
+    print(f"Text: {post.record.text}")
+    print(f"Created at: {post.indexed_at}")
+
+#Function to create profile dataframe
+def create_profile_df(profile):
+    profile_data = {
+        'handle': profile.handle,
+        'display_name': profile.display_name,
+        'description': profile.description,
+        'followers_count': profile.followers_count,
+        'follows_count': profile.follows_count,
+        'posts_count': profile.posts_count,
+        'created_at': profile.created_at,
+        'indexed_at': profile.indexed_at
+    }
+    return pd.DataFrame([profile_data])
+
+#Function to create posts dataframe
+def create_posts_df(posts):
+    posts_data = []
+    for post in posts.feed:
+        record = post.post.record
+        posts_data.append({
+            'text': record.text,
+            'created_at': record.created_at,
+            'like_count': post.post.like_count,
+            'repost_count': post.post.repost_count,
+            'reply_count': getattr(post.post, 'reply_count', 0),
+            'author': post.post.author.handle
+        })
+    return pd.DataFrame(posts_data)
+
+#Function to create followers dataframe
+def create_followers_df(followers):
+    followers_data = []
+    for follower in followers.followers:
+        followers_data.append({
+            'handle': follower.handle,
+            'display_name': follower.display_name,
+            'created_at': follower.created_at
+        })
+    return pd.DataFrame(followers_data)
+
+#Collect and organize data
+handle = "stacykratochvil.bsky.social"
+#Get profile data
+profile = client.get_profile(handle)
+profile_df = create_profile_df(profile)
+print("\nProfile Data:")
+print(profile_df)
+
+#Get posts data
+posts = client.get_author_feed(actor=handle, limit=10)
+posts_df = create_posts_df(posts)
+print("\nPosts Data:")
+print(posts_df)
+
+#Get followers data
+followers = client.get_followers(handle, limit=10)
+followers_df = create_followers_df(followers)
+print("\nFollowers Data:")
+print(followers_df)
+
+print("\nBasic Analysis:")
+print(f"Average likes per post: {posts_df['like_count'].mean():.2f}")
+print(f"Most liked post:\n{posts_df.loc[posts_df['like_count'].idxmax()]}")
+
+```
+
+20: Webscraping with BeautifulSoup
+
+```{python}
+#| label: python-beautiful-soup
+#| eval: false
+import requests
+from bs4 import BeautifulSoup
+
+url = "http://quotes.toscrape.com/"
+response = requests.get(url)
+soup = BeautifulSoup(response.text, 'html.parser')
+
+quotes = soup.find_all("span", class_="text")
+for quote in quotes:
+  print(quote.text)
+
+#“The world as we have created it is a process of our thinking. It cannot be changed without changing our thinking.”
+#“It is our choices, Harry, that show what we truly are, far more than our abilities.”
+#“There are only two ways to live your life. One is as though nothing is a miracle. The other is as though everything is a miracle.”
+#“The person, be it gentleman or lady, who has not pleasure in a good novel, must be intolerably stupid.”
+#“Imperfection is beauty, madness is genius and it's better to be absolutely ridiculous than absolutely boring.”
+#“Try not to become a man of success. Rather become a man of value.”
+#“It is better to be hated for what you are than to be loved for what you are not.”
+#“I have not failed. I've just found 10,000 ways that won't work.”
+#“A woman is like a tea bag; you never know how strong it is until it's in hot water.”
+#“A day without sunshine is like, you know, night.”
+
+authors = soup.find_all("small", class_="author")
+for author in authors:
+  print(author.text)
+#Albert Einstein
+#J.K. Rowling
+#Albert Einstein
+#Jane Austen
+#Marilyn Monroe
+#Albert Einstein
+#André Gide
+#Thomas A. Edison
+#Eleanor Roosevelt
+#Steve Martin
+
+```
+
+21: Combining Regex with BeautifulSoup
+
+```{python}
+#| label: python-bs-extract
+#| eval: false
+from bs4 import BeautifulSoup
+import re
+html_doc = """
+<html><head><title>The Dormouse's story</title></head>
+<body>
+<p class="title"><b>The Dormouse's story</b></p>
+<p class="story">Once upon a time there were three little sisters; and their names were
+<a href="http://example.com/elsie" class="sister" id="link1">Elsie</a>,
+<a href="http://example.com/lacie" class="sister" id="link2">Lacie</a> and
+<a href="http://example.com/tillie" class="sister" id="link3">Tillie</a>;
+and they lived at the bottom of a well.</p>
+"""
+soup = BeautifulSoup(html_doc, 'html.parser')
+# Find all 'a' tags with 'class' attribute containing 'sister'
+for tag in soup.find_all('a', class_=re.compile("sister")):
+  print(tag)
+
+text = "Contact us at info@example.com or support@example.com"
+emails = re.findall(r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b', text)
+print(emails)
+#['info@example.com', 'support@example.com']
+
+```
+
+22: Webscraping with Selenium
+
+```{python}
+#| label: python-selenium
+#| eval: false
+from selenium import webdriver
+browser=webdriver.Chrome()
+browser.get("http://quotes.toscrape.com/")
+quotes = browser.find_elements_by_css_selector(".text")
+for quote in quotes:
+    print(quote.text)
+browser.quit()
+```
+
+
+# Part 7: Exploring with GenAI and Verifying with Code
+
+For each exercise, record the prompt, the model and version, the date, and a sample or description of the output.
+
+#### Exercise 1: Ask for a Scraping Strategy
+
+- **Site I might use for my final project:** https://www.mofa.go.jp/region/asia-paci/korea/archives.html
+- **Prompt:** 
+I am planning a research project using the Ministry of Foreign Affairs of Japan's "Japan-Republic of Korea Relations (Archives)," which has official records of meetings, statements, and other diplomatic text between Japan and South Korea. The archive is organized in descending chronological order. The target website is exactly: https://www.mofa.go.jp/region/asia-paci/korea/archives.html
+
+Provide a strategy for how you would approach scraping this specific archive portal. Address the following points:
+1. Package Recommendation: Which specific R or Python packages would you recommend using to parse this landing directory page, and why?
+2. Navigation Logic: How should a script navigate the chronological list structure to follow deep links into individual joint declarations, summit meetings, or press statements?
+3. Data Formatting Challenges: How should the scraper handle varying target document formats, specifically when dealing with mixed outputs like flat HTML pages versus embedded PDF downloads?
+- **Model and version:** ChatGPT GPT-5.6 Luna
+- **Date:** 2026-10-04
+- **Output:**
+Yes. I would treat this as a two-stage crawler: first scrape the archive directory as a structured index, then recursively retrieve and normalize each linked document. I checked the specific MOFA archive you provided; it is a single chronological landing page with year headings and links to individual records. The page currently extends through multiple years and includes meetings, statements, telephone talks, visits, and joint statements.
+1. Package recommendation
+Python: my first choice
+I would recommend:
+requests — download the HTML/PDF resources.
+BeautifulSoup (bs4) — parse the archive directory and extract links/titles.
+urllib.parse — resolve relative MOFA URLs into absolute URLs.
+pandas — store the resulting metadata/data table.
+pypdf or PyMuPDF (fitz) — extract text from PDFs.
+tenacity — optionally add retries/backoff for network failures.
+The key package is BeautifulSoup, because the archive page is fundamentally a directory of HTML links rather than an API. The page's structure has year headings followed by linked records—for example, the 2026 section contains links for individual meetings and telephone meetings.
+A minimal architecture would therefore be:
+requests
+   ↓
+archives.html
+   ↓
+BeautifulSoup
+   ↓
+year + title + URL
+   ↓
+individual document
+   ↓
+ ┌───────────────┐
+ │ HTML          │ → BeautifulSoup → text
+ │ PDF           │ → pypdf/PyMuPDF → text
+ └───────────────┘
+   ↓
+normalized dataset
+R alternative
+If this is part of an R/text-mining project, I would use:
+httr2 — HTTP requests
+rvest — HTML parsing and link extraction
+xml2 — underlying HTML/XML handling
+urltools — URL manipulation
+pdftools — PDF text extraction
+dplyr / purrr / stringr — data transformation and iteration
+tibble — structured metadata
+For an R-based CRISP-DM text-mining project, I would probably choose rvest + httr2 + pdftools + purrr.
+I would not start with Selenium/Playwright. The archive is already exposed as HTML links, and the page content can be retrieved directly. The MOFA page does mention JavaScript in its general site interface, but the archive records themselves are represented as ordinary links in the retrieved HTML.
+2. Navigation logic
+The important point is not to hard-code individual URLs.
+Instead, treat archives.html as your master index.
+The scraper should:
+Request the archive landing page.
+Parse the HTML.
+Identify each year heading.
+Identify the links belonging to that year.
+Extract:
+year
+displayed title
+URL
+Follow each URL.
+Determine whether the destination is HTML or PDF.
+Extract the document text.
+Save both the metadata and raw/normalized text.
+The archive's structure is particularly convenient because the chronological organization is explicit. For example, the page has a ## 2026 heading followed by five records, then ## 2025, followed by its records, and so forth.
+There is one complication worth anticipating: nested links.
+The archive isn't necessarily a perfectly flat list. Some entries can have an overarching visit/event page with related documents underneath it. The retrieved archive, for example, contains entries such as a foreign-minister visit with subordinate meeting material.
+So I would preserve the relationship:
+2025
+ └── Prime Minister ISHIBA's Visit to ROK
+       ├── Summit Meeting
+       ├── Press Conference
+       └── Related statement
+rather than flattening everything immediately.
+I'd give every record an identifier such as:
+record_id
+parent_record_id
+year
+date
+title
+document_type
+url
+format
+text
+That will become especially useful if your eventual research question involves comparing types of diplomatic communication.
+Don't use the displayed year as the only date
+I would also extract the date from the title itself where possible.
+For example:
+Japan-ROK Summit Meeting (January 13, 2026)
+should become something like:
+year	date	document_type	title
+2026	2026-01-13	summit meeting	Japan-ROK Summit Meeting
+The archive's titles frequently contain explicit dates, making this considerably more reliable than assuming the year heading is sufficient.
+3. Handling HTML vs. PDF
+This is probably the most important technical issue for the project.
+Do not assume that every archive link produces the same type of document.
+Instead, make document retrieval format-aware.
+Don't rely exclusively on Content-Type
+I would actually implement two checks:
+1. HTTP Content-Type
+2. URL/file signature
+because government websites sometimes have inconsistent extensions or HTTP headers.
+I would also preserve the original files
+For a research project, I wouldn't only save extracted text.
+I'd maintain something like:
+data/
+├── raw/
+│   ├── html/
+│   └── pdf/
+├── processed/
+│   └── documents.csv
+└── metadata/
+    └── archive_index.csv
+And the metadata table could look like:
+record_id
+year
+date
+title
+document_type
+archive_url
+final_url
+format
+http_status
+raw_file
+text
+scrape_timestamp
+This is important for research reproducibility. If MOFA changes the page later, you still have the version you originally analyzed.
+Recommended overall strategy
+For this particular archive, I'd structure the scraper as:
+MOFA archive landing page
+        │
+        ▼
+   Parse year headings
+        │
+        ▼
+ Extract all document links
+        │
+        ▼
+Create master metadata table
+        │
+        ├───────────────┐
+        ▼               ▼
+      HTML             PDF
+        │               │
+   parse article    extract PDF text
+        │               │
+        └───────┬───────┘
+                ▼
+       Normalize text
+                │
+                ▼
+      Research dataset
+The biggest methodological recommendation is separating discovery from extraction. First create a complete archive index; only afterward retrieve and process the individual documents. That makes it much easier to audit which records were successfully scraped, which failed, which are PDFs, and which need manual intervention.
+For your eventual text-mining analysis, I would also keep title, date, document_type, and year as metadata rather than putting them into the text field. That will let you later ask questions such as whether the language of summit meetings differs from foreign-minister statements or joint declarations without having to reconstruct those categories from the raw text.
+- **What `robots.txt` says:**
+"Page Not Found" (HTTP 404 Error)
+- **What the terms of service say about automated collection:**
+Legal Notices: https://www.mofa.go.jp/about/legalmatters.html
+Unless otherwise indicated, the copyright in the information posted on this website (hereinafter,the Content”) is owned by the Ministry of Foreign Affairs of Japan. The Public Data License (Version 1.0) (PDL 1.0) (website of the Digital Agency)別ウィンドウで開く applies to the Content unless otherwise indicated.
+
+For site-specific variations under PDL 1.0 (such as source citation examples specific to this website and the Content to which this license does not apply), see “Important Notes on the Public Data License (Version 1.0) relating to the use of the Content” below.
+
+Important Notes on the Public Data License (Version 1.0) relating to the use of the Content
+Note: Paragraph numbers correspond to those in the Public Data License (Version 1.0))
+
+1.1. Source citation
+
+The user must cite the source when using the Content. Cite the source as follows:
+Source: Ministry of Foreign Affairs of Japan website. URL: [relevant page URL] Accessed [YYYY-MM-DD].
+Source: “XX Survey.” Ministry of Foreign Affairs of Japan. URL: [relevant page URL] Accessed [YYYY-MM-DD].
+If you edit the Content, you must include a statement indicating that it has been edited, in addition to the above-mentioned source citation. You must not publish, disclose, or use the edited Content in a manner that could be misconstrued as having been created by the Ministry of Foreign Affairs.
+(Example of source citation when you edit the Content for use)
+
+Created by editing the XX Survey (Ministry of foreign Affairs of Japan) [relevant page URL]
+Created by Company YY based on the XX Survey (Ministry of Foreign Affairs of Japan) [relevant page URL]
+
+- **Did the model raise either issue on its own?**
+No it did not
+
+#### Exercise 2: The Regex That Almost Works
+
+- **Prompt:** Provide a regular expression that extracts all email addresses from a block of text. 
+- **Model and version:** ChatGPT GPT-5.6 Luna
+- **Date:** 2026-10-04
+- **Output:**
+
+```{r}
+#| label: regex-email-test
+tricky <- c("contact me at dcogburn@american.edu",
+            "first.last+tag@sub.domain.co.uk is also valid",
+            "not_an_email@",
+            "@handle is a social media mention, not an email",
+            "price is 5@10 each")
+# Paste the pattern from your GenAI tool and test it against `tricky`
+email_pattern <- "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"
+
+emails <- str_extract_all(tricky, email_pattern)
+emails
+#[[1]]
+#[1] "dcogburn@american.edu"
+#[[2]]
+#[1] "first.last+tag@sub.domain.co.uk"
+#[[3]]
+#character(0)
+#[[4]]
+#character(0)
+#[[5]]
+#character(0)
+
+emails <- unlist(str_extract_all(tricky, email_pattern))
+emails
+#[1] "dcogburn@american.edu"           "first.last+tag@sub.domain.co.uk"
+
+```
+
+**Which ones it got right, which it missed, and which it matched that it should not have:**
+It successfully extracted the two valid email addresses: "dcogburn@american.edu" and "first.last+tag@sub.domain.co.uk". Because the character set included the + sign and allowed for multiple domain dots, it did not drop the complex email address. It matched none of the invalid strings and correctly ignored the incomplete/non- addresses.
+
+#### Exercise 3: Let the Model Do the Scraping
+
+- **Tool used, and whether it could fetch URLs:** 
+- **Prompt:**
+- **Model and version:** ChatGPT GPT-5.6 Luna
+- **Date:** 2026-10-04
+
+**Specify.** My prediction, written before retrieving anything. Will the model's table match my rvest result exactly, and if not, where do I expect it to differ?
+I do not expect the model's version of the table to match my rvest result exactly. My rvest had issues and failed by getting stuck in nested wrapper structures, while the GenAI may bypass the technical structural traps and may intuitively clean up the data.
+
+**Retrieve.** What the model returned (paste its table here):
+Prompt: Go to this URL: https://en.wikipedia.org/w/index.php?title=The_Lego_Movie&oldid=998422565
+Navigate to the "Track listing" table inside the Soundtrack section. Do not write any R or Python code. Instead, read the data directly from the page and return the complete soundtrack tracklist formatted cleanly as a markdown table with exactly three columns: Track Number, Title, and Length. Include all 28 tracks.
+
+Output:
+Track Number	Title	Length
+1	Everything Is Awesome	2:43
+2	Prologue	2:28
+3	Emmett's Morning	2:00
+4	Emmett Falls in Love	1:11
+5	Escape	3:26
+6	Into the Old West	1:00
+7	Wyldstyle Explains	1:21
+8	Emmett's Mind	2:17
+9	The Transformation	1:46
+10	Saloons and Wagons	3:38
+11	Batman	1:23
+12	Middle Zealand	0:28
+13	Cloud Cuckooland and Ben the Spaceman	1:25
+14	Emmett's Speech	2:02
+15	Submarines and Metal Beard	1:49
+16	Requiem for Cuckooland	1:24
+17	Reaching the Kragle	2:35
+18	Emmett's Plan	1:54
+19	The Truth	3:16
+20	Wyldstyle Leads	2:46
+21	Let's Put It All Back	2:02
+22	I Am a Master Builder	2:48
+23	My Secret Weapon	4:19
+24	We Did It!	1:31
+25	Everything Is Awesome	1:26
+26	Everything Is Awesome (unplugged)	1:24
+27	Untitled Self Portrait	1:08
+28	Everything Is Awesome (instrumental sing-a-long)	2:41
+
+**Compare.**
+
+```{r}
+#| label: model-tracklist-reference
+# Your rvest result from Deliverable 10, for reference.
+rvest_tracks <- html %>%
+  html_element(".tracklist") %>%
+  html_table()
+
+names(rvest_tracks)
+rvest_tracks
+## A tibble: 29 × 4
+#   No.   Title                       `Performer(s)`                               Length
+#   <chr> <chr>                       <chr>                                        <chr> 
+# 1 1.    "\"Everything Is Awesome\"" "Tegan and Sara featuring The Lonely Island" 2:43  
+# 2 2.    "\"Prologue\""              ""                                           2:28  
+# 3 3.    "\"Emmett's Morning\""      ""                                           2:00  
+# 4 4.    "\"Emmett Falls in Love\""  ""                                           1:11  
+# 5 5.    "\"Escape\""                ""                                           3:26  
+# 6 6.    "\"Into the Old West\""     ""                                           1:00  
+# 7 7.    "\"Wyldstyle Explains\""    ""                                           1:21  
+# 8 8.    "\"Emmett's Mind\""         ""                                           2:17  
+# 9 9.    "\"The Transformation\""    ""                                           1:46  
+#10 10.   "\"Saloons and Wagons\""    ""                                           3:38  
+# ℹ 19 more rows
+```
+
+```{r}
+#| label: model-tracklist-comparison
+# Enter what the model gave you, in the order it listed them.
+model_titles <- c("replace with the titles the model returned")
+
+# Pick the title column by matching on its name rather than assuming it.
+# Confirm the printed value is the column you actually want.
+title_col <- grep("title", names(rvest_tracks), ignore.case = TRUE, value = TRUE)[1]
+title_col
+#[1] "Title"
+
+rvest_titles <- rvest_tracks[[title_col]]
+
+length(rvest_titles)
+#[1] 29
+
+length(model_titles)
+#[1] 1
+
+setdiff(rvest_titles, model_titles)
+#[1] "\"Everything Is Awesome\""                           
+# [2] "\"Prologue\""                                        
+# [3] "\"Emmett's Morning\""                                
+# [4] "\"Emmett Falls in Love\""                            
+# [5] "\"Escape\""                                          
+# [6] "\"Into the Old West\""                               
+# [7] "\"Wyldstyle Explains\""                              
+# [8] "\"Emmett's Mind\""                                   
+# [9] "\"The Transformation\""                              
+#[10] "\"Saloons and Wagons\""                              
+#[11] "\"Batman\""                                          
+#[12] "\"Middle Zealand\""                                  
+#[13] "\"Cloud Cuckooland and Ben the Spaceman\""           
+#[14] "\"Emmett's Speech\""                                 
+#[15] "\"Submarines and Metal Beard\""                      
+#[16] "\"Requiem for Cuckooland\""                          
+#[17] "\"Reaching the Kragle\""                             
+#[18] "\"Emmett's Plan\""                                   
+#[19] "\"The Truth\""                                       
+#[20] "\"Wyldstyle Leads\""                                 
+#[21] "\"Let's Put It All Back\""                           
+#[22] "\"I Am a Master Builder\""                           
+#[23] "\"My Secret Weapon\""                                
+#[24] "\"We Did It!\""                                      
+#[25] "\"Everything Is Awesome (unplugged)\""               
+#[26] "\"Untitled Self Portrait\""                          
+#[27] "\"Everything Is Awesome (instrumental sing-a-long)\""
+#[28] "Total length:" 
+setdiff(model_titles, rvest_titles)
+#[1] "replace with the titles the model returned"
+
+```
+
+**What I found:**
+
+- Do the row counts agree?
+No, they do not agree. The rvest table has 29 rows because it captured the extra "Total length:" footer row. The GenAI model's table has 28 rows because it  skipped that footer and only extracted actual song entries.
+- Are the titles spelled identically, and in the same order?
+Yes, except the GenAI cleaned up the data and printed pure text without the \'s.
+- Did anything appear in the model's table that is not in the rvest table at all?
+No, the GenAI did not hallucinate or add anything.
+- Did it include track lengths, and do they match?
+Yes, it included tracks and they match.
+
+**The question that matters.** If I had never scraped this page and the model handed me a clean table on a deadline, how would I know whether to trust it? My honest answer: To truly know whether to trust it, I would need to check and verify myself, at the very least checking a few entries (first, last, extremes). 
+
+#### Exercise 4: Reflection
+
+My reflection:
+
+- Where did AI-generated code work well in this lab, and where did it fail?
+- Which failures were loud, and which were quiet?
+- Which kind is more dangerous in a research project, and what will I do differently because of it?
+- Of the three modes in Exercise 3, which will I use for my final project, and for which parts? What will I do to establish where my data actually came from?
+
+Across this lab, AI-generated code worked  well for simple text manipulation tasks and standard pattern matching like the final email regular expression. However, it failed when confronting the dynamic security protocols and shifting layouts of external platforms. I also generally had issues with connection failures. Posit Assistant in particular repeatedly timed out, which made it difficult to get a proper output. The most dangerous failures were quiet ones, such as the BlueSky wrapper progressing seemingly successfully until returning an empty 0 × 0 tibble. Quiet failures are more dangerous in a research project because they do not trigger a script crash or obvious issue, but silently drop valid data or return corrupted entries that can go unnoticed.
+For my final project, I will rely primarily on the "model reads and reports" mode for small, bounded data verification tasks, while using the "model writes the scraper" mode strictly as a template-builder for my own code. To confirm and verify my data, I will explicitly log the source URLs, timestamp every  session, and implement strict assertion checks (like verifying row counts and tracking boundary elements) to ensure the data matches a known baseline before proceeding to analysis.
