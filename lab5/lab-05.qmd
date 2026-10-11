@@ -1,0 +1,171 @@
+---
+title: "Lab 5: Categorization Models, Dictionaries, and Sentiment Analysis in R and Python"
+author: "Your Name"
+date: today
+format:
+  html:
+    self-contained: true
+    code-overflow: wrap
+  pdf:
+    titlepage: true
+    toc: true
+    toc-depth: 2
+    code-block-wrap: true
+jupyter: itec724
+execute:
+  echo: true
+  warning: false
+  message: false
+editor: source
+---
+
+# Introduction
+Write a short paragraph introducing this lab. This is designed to help you remember to practice literate programming in both R and Python, as well as to practice prompting.
+
+## A Note on Python in This Lab
+
+Lab 5 reaches Python through a Jupyter kernel rather than through reticulate, which is different from Labs 1 through 4. Nothing here passes objects between R and Python, so there is no reason to run them in one process, and running them separately avoids an OpenMP conflict that otherwise stops the render on macOS.
+
+That means there is no `use_condaenv()` chunk here. The `jupyter: itec724` line in the YAML header above does the work, and it depends on your having registered that kernel in the pre-lab.
+
+## Before You Start
+
+Three setup steps from the pre-lab must be done before anything here will run.
+
+1. **The Jupyter kernel.** Activate `itec724` first, then register it, then confirm the kernel's `argv` path contains `envs/itec724`. The four steps are in the pre-lab, and Step 1 is the one not to skip.
+2. **The sentiment lexicons.** In the R Console, run `textdata::lexicon_afinn()`, `textdata::lexicon_bing()`, and `textdata::lexicon_nrc()`, answering 1 at each license prompt. Confirm with `nrow(tidytext::get_sentiments("afinn"))`. This has to be the Console rather than a chunk, because it waits for a human.
+3. **The packages**, in R and in the `itec724` environment.
+
+## Section 1: R Example
+Write a short paragraph introducing this section of the lab.
+
+## R Example
+```{r}
+#| label: r-example
+summary(cars)
+```
+
+## Section 2: Python Example
+Write a short paragraph introducing this section of the lab.
+
+## Python Example
+```{python}
+#| label: py-example
+import sys
+print("Python interpreter:", sys.executable)
+sum([1,2,3,4,5])
+```
+
+That path should contain `envs/itec724`. If it does not, your Jupyter kernel is registered against the wrong environment and Part 4 will fail with missing modules.
+
+## Section 3: Prompting Practice
+Write a short paragraph introducing this section of the lab.
+
+## Your Work
+Continue here following the instructions and deliverables in `lab5_Instructions.pdf`. Most deliverables you complete by following the worked code in the PDF; add them below in the order they appear. One step asks you to **Specify**, **Generate**, and **Verify**, and Part 5 asks you to have a GenAI tool build a dictionary and then check whether it measures what you meant. A slot for each of those is already in place below.
+
+### Part 1: Data Preparation, Text Mining and Dictionary Development in tm
+
+Deliverables 1 through 9 go here.
+
+### Part 2: Tidyverse Dictionary Construction and Sentiment Analysis
+
+Deliverables 10 through 19 go here.
+
+#### Deliverable 15b: Generate and Verify a Sentiment Score
+
+**Specify.** Written before I generate anything:
+
+- What would a single number representing the sentiment of an entire novel actually mean?
+- Which of the three lexicons do I expect the assistant to reach for, and why?
+
+**Generate.**
+
+```{r}
+#| label: emma-sentiment-generated
+# Paste the code your GenAI tool gave you here.
+```
+
+**Verify.** The same question answered three ways:
+
+```{r}
+#| label: emma-sentiment-three-lexicons
+emma <- tidy_books %>% filter(book == "Emma")
+
+# Bing: every matched word is simply positive or negative.
+emma %>%
+  inner_join(get_sentiments("bing"), by = "word") %>%
+  count(sentiment)
+
+# AFINN: every matched word carries an integer score from -5 to +5.
+emma %>%
+  inner_join(get_sentiments("afinn"), by = "word") %>%
+  summarize(total_score = sum(value),
+            mean_score  = mean(value),
+            n_words     = n())
+
+# NRC: every matched word belongs to one or more of ten emotion categories.
+emma %>%
+  inner_join(get_sentiments("nrc"), by = "word") %>%
+  count(sentiment, sort = TRUE)
+```
+
+**What I found:**
+
+- Which lexicon did the assistant choose, and did it say so?
+- Did it mention the others existed, or that they would disagree?
+- Which output would I report if a journalist asked how positive *Emma* is, and why?
+- The code ran and returned a plausible number. In what sense, if any, was it wrong?
+
+### Part 3: Text Mining with quanteda
+
+Deliverables 20 through 29 go here.
+
+### Part 4: Sentiment Analysis in Python with nltk and TextBlob
+
+Deliverables 30 through 37 go here. Run the `download-nltk-data` chunk from the instructions before the rest of this part.
+
+### Part 5: Exploring with GenAI and Verifying with Code
+
+For each exercise, record the prompt, the model and version, the date, and the output.
+
+#### Exercise 1: Ask for a Custom Dictionary
+
+- **Concept I chose to measure:**
+- **Prompt:**
+- **Model and version:**
+- **Date:**
+
+```{r}
+#| label: genai-dictionary-generated
+# Paste the dictionary your GenAI tool gave you here, as a quanteda dictionary() object.
+```
+
+**Interrogating it:**
+
+- Where did these words come from, and can the assistant cite a source?
+- Whose version of this concept is this? Would someone who disagreed with me accept it as fair?
+- Three terms I would expect that it did not produce:
+- Any term it included that would produce false positives in my corpus:
+
+#### Exercise 2: The Lexicon That Does Not Travel
+
+- **Prompt:**
+- **Model and version:**
+- **Date:**
+- **What it said about using VADER on UN speeches:**
+
+```{python}
+#| label: vader-on-un-speech
+# Paste two sentences from a UN speech and score them with VADER.
+```
+
+**My paragraph on what a sentiment score does and does not capture in diplomatic text, and what I would do differently:**
+
+#### Exercise 3: Reflection
+
+My reflection:
+
+- Of the dictionaries I used in this lab, built by researchers, by a GenAI tool, and by me, which did I trust most and on what basis beyond familiarity?
+- Deliverable 15b gave three incompatible answers about one book. How should that change how I report a sentiment result?
+- A dictionary turns a theory of meaning into a number, and the number travels without the theory. What do I owe a reader when I publish one?
