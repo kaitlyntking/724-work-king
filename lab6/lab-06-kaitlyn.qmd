@@ -1,0 +1,903 @@
+---
+title: "Lab 6: Word Embeddings, Language Models, and LLMs in R and Python"
+author: "Kaitlyn King"
+date: today
+format:
+  html:
+    self-contained: true
+    code-overflow: wrap
+  pdf:
+    titlepage: true
+    toc: true
+    toc-depth: 2
+    code-block-wrap: true
+execute:
+  echo: true
+  warning: false
+  message: false
+editor: source
+---
+
+# Introduction
+This lab explores word embeddings and language models in both R and Python, utilizing GenAI tools to assist in the process. It works through building and using word embeddings and simple bi-gram language models, exploring semantic associations and word analogies. Practice with GenAI and GPT-2 highlight the need for verification, data awareness, and review when evaluating automated text outputs.
+
+## Setting up the environment
+
+Setting up Python environment: 
+
+```{r}
+#| label: setup-python-env
+Sys.setenv(KMP_DUPLICATE_LIB_OK = "TRUE")
+library(reticulate)
+use_condaenv("itec724", required = TRUE)
+```
+
+Checking everything runs properly:
+
+```{r}
+#| label: canary-r
+cat("R is executing.\n")
+cat("  R version:", R.version.string, "\n")
+cat("  Rendered: ", format(Sys.time(), "%Y-%m-%d %H:%M"), "\n")
+```
+
+Running the above code prints:
+
+R is executing.
+  R version: R version 4.6.1 (2026-06-24) 
+  Rendered:  2026-10-15 21:06 
+
+Loading R packages:
+
+```{r}
+library(text2vec)
+library(word2vec)
+library(tokenizers)
+library(gutenbergr)
+library(dplyr)
+```
+
+Python: (gensim, nltk, numpy, transformers, torch)
+
+Download GPT-2 Model in the console
+
+Get wd:
+
+```{r}
+getwd()
+
+#[1] "/Users/kaitlynking/Desktop/724/724-work/lab6"
+```
+
+## Section 1: R Example
+This section provides an example of using R to work with data. The example uses the built-in cars dataset and the summary() function.
+
+## R Example
+
+```{r}
+#| label: r-example
+summary(cars)
+```
+
+## Section 2: Python Example
+This Python exmple starts in Part 3, using the print function.
+
+## Section 3: Prompting Practice
+This section explores how GenAI tools can be used to assist with word embeddings.
+
+# Part 1: Building and Using Word Embeddings
+
+1: Loading in "movie_review" data and inspecting
+
+```{r}
+data("movie_review")
+head(movie_review)
+
+#      id sentiment
+#1 5814_8         1
+#2 2381_9         1
+#3 7759_3         0
+#4 3630_4         0
+#5 9495_8         1
+#6 8196_8         1
+# ...
+
+```
+
+2: Preprocessing data, tokenizing and making lowercase
+
+```{r}
+tokens <- movie_review$review %>%
+  tolower() %>%
+  word_tokenizer()
+
+```
+
+3: Creating a vocabulary and term co-occurrence matrix using text2vec functions. Using "skip_grams_window = 5L" to define co-occurring as appearing within 5 words of each other
+
+```{r}
+it <- itoken(tokens, progressbar = FALSE)
+vocab <- create_vocabulary(it)
+vectorizer <- vocab_vectorizer(vocab)
+tcm <- create_tcm(it, vectorizer, skip_grams_window = 5L)
+```
+
+4: Fiting the GloVe model to the term co-occurrence matrix, using "rank = 50", "x_max = 10", and "n_iter = 20" to set terms for the word embeddings
+
+```{r}
+glove_model <- GlobalVectors$new(rank = 50, x_max = 10)
+word_vectors <- glove_model$fit_transform(tcm, n_iter = 20)
+```
+
+5: Exploring and examining the word embedding, exploring examples including "performance" and "overact"
+
+```{r}
+# Retrieve the word vector for "performance"
+performance_vector <- word_vectors["performance", , drop = FALSE]
+print(performance_vector)
+
+#  Retrieve the word vector for "overact"
+overact_vector <- word_vectors["overact", , drop = FALSE]
+print(overact_vector)
+
+```
+
+6: Finding words similar to "performance", using cosine similarity and the sim2() function
+
+```{r}
+# Find similar words to "performance" using cosine similarity
+cos_sims <- sim2(x = word_vectors, y = performance_vector, method = "cosine", norm = "l2")
+nearest <- sort(drop(cos_sims[,1]), decreasing = TRUE)
+# Show the top 10 most similar words (excluding "performance" itself)
+head(names(nearest)[names(nearest) != "performance"], 10)
+
+#[1] "performances" "role"         "actress"      "job"         
+#[5] "actor"        "cast"         "character"    "acting"      
+#[9] "equally"      "script"  
+```
+
+These words are similar in the sense of "used in similar contexts in two
+thousand movie reviews," except perhaps equally. It is not opposite of "performance", but not directly similar- although it could be often used in the same context, like "two actors had an equally good performance"
+
+# Part 2: Building Simple Bi-Gram Language Models
+
+7: Loading packages, collectting and preparing data (from gutenbergr) and tokenizing
+
+```{r}
+#Loading packages
+library(tidytext)
+library(tidyverse)
+library(dplyr)
+library(ggplot2)
+library(stringr)
+library(gutenbergr)
+
+#Load data
+book <- gutenberg_download(158)
+
+#Tokenize
+bigrams <- book %>%
+  unnest_tokens(bigram, text, token = "ngrams", n = 2)
+
+```
+
+8: Calculating the frequency of bigrams, separating them into two columns and counting frequencies
+
+```{r}
+bigrams_separated <- bigrams %>%
+  separate(bigram, into = c("word1", "word2"), sep = " ")
+
+bigram_counts <- bigrams_separated %>%
+  count(word1, word2, sort = TRUE)
+```
+
+9: Calculating the probability of bigrams by merging the bigram counts with the counts of the first word
+
+```{r}
+word1_counts <- bigrams_separated %>%
+  count(word1, sort = TRUE) %>%
+  rename(total = n)
+
+bigram_probabilities <- bigram_counts %>%
+  left_join(word1_counts, by = "word1") %>%
+  mutate(probability = n / total)
+
+```
+
+10: Using the bigram model to predict the next word, creating a function and testing it by predicting the word after "mr"
+
+```{r}
+predict_next_word <- function(current_word) {
+  bigram_probabilities %>%
+    filter(word1 == current_word) %>%
+    arrange(desc(probability)) %>%
+    head(5)
+}
+
+predict_next_word("mr")
+```
+
+ A tibble: 5 × 5
+  word1 word2         n total probability
+  <chr> <chr>     <int> <int>       <dbl>
+1 mr    knightley   237  1018      0.233 
+2 mr    elton       171  1018      0.168 
+3 mr    weston      125  1018      0.123 
+4 mr    woodhouse    94  1018      0.0923
+5 mr    frank        48  1018      0.0472
+
+# Part 3: Word Embeddings in Python
+
+```{r}
+#| label: check-python-config
+py_config()
+```
+
+```{python}
+#| label: canary-python
+import sys
+print("Python is executing.")
+print("  Interpreter:", sys.executable)
+```
+
+Interpreter: /opt/anaconda3/envs/itec724/bin/python
+
+```{python}
+import numpy as np
+import warnings
+warnings.filterwarnings('ignore')
+
+#Set random seed for reproducibility
+np.random.seed(42)
+```
+
+11: Loading the data, using nltk
+
+```{python}
+import nltk
+from nltk.corpus import movie_reviews, stopwords
+
+#Ensure required corpora are available
+nltk.download("movie_reviews", quiet=True)
+```
+
+True
+
+```{python}
+nltk.download("stopwords", quiet=True)
+```
+
+True
+
+Prepparing the data "movie_reviews" into a list of word lists "documents"
+
+```{python}
+from nltk.corpus import movie_reviews, stopwords
+
+stop = set(stopwords.words("english"))
+
+def preprocess(words):
+    return [w.lower() for w in words if w.isalpha() and w.lower() not in stop]
+
+documents = [preprocess(movie_reviews.words(fid)) for fid in movie_reviews.fileids()]
+
+documents = [s for s in documents if s]
+print(f"Prepared {len(documents)} documents.")
+```
+
+Prepared 2000 documents.
+
+12: Training a word2vec model using gensim, specifying dimensionality of word vectors, context window, minimum word frequency, number of worker threads, training algorithm, nunber of negative samples, training iterations
+
+```{python}
+from gensim.models import Word2Vec
+
+assert isinstance(documents, list) and all(isinstance(s, list) for s in documents), \
+    "Expected 'documents' as a list of token lists."
+
+
+model = Word2Vec(
+    sentences=documents,
+    vector_size=50,
+    window=5,
+    min_count=2,
+    workers=1, 
+    sg=1, 
+    negative=10,
+    epochs=5
+)
+```
+
+Exception ignored in: 'gensim.models.word2vec_inner.our_dot_float'
+
+```{python}
+kv = model.wv
+kv.fill_norms() 
+print(f"Vocab size: {len(kv)}")
+```
+
+Vocab size: 25174
+
+13: Exploring the word embeddings, using candidates = ["film","movie","good","bad","love","story","actor","director"] and probe token "film"
+
+```{python}
+candidates = ["film","movie","good","bad","love","story","actor","director"]
+probe = next((t for t in candidates if t in kv.key_to_index), None)
+
+if probe is None:
+    probe = max(kv.key_to_index, key=lambda t: kv.get_vecattr(t, "count"))
+
+print(f"Using probe token: {probe}")
+```
+
+Using probe token: film
+
+```{python}
+print(f"Vector (first 10 dimensions): {kv[probe][:10]}")
+```
+
+Vector (first 10 dimensions): [-0.04256801  0.4732615   0.5072204   0.42505056 -0.08337254
+ -0.46380433  0.27494654  0.6953486  -0.837132   -0.03654328]
+
+```{python}
+print(f"Full dimensionality: {len(kv[probe])}")
+```
+
+Full dimensionality: 50
+
+14: Finding similar words using cosine similiarity
+
+Using kv.most_similar()
+
+```{python}
+similar_words = kv.most_similar(probe, topn=5)
+```
+
+Using pure Python cosine and most-similar
+
+```{python}
+import math
+
+def cosine_py(a, b):
+    """Calculate cosine similarity between two vectors using pure Python."""
+    num = sum(x*y for x, y in zip(a, b))
+    den = math.sqrt(sum(x*x for x in a)) * math.sqrt(sum(y*y for y in b))
+    return (num / den) if den else 0.0
+
+def most_similar_pure(kv, query, topn=5):
+    """Find most similar words using pure Python (Apple Silicon safe)."""
+    if query not in kv.key_to_index:
+        raise KeyError(f"'{query}' not in vocabulary.")
+    q = kv.get_vector(query).tolist()
+    sims = []
+    for w in kv.key_to_index.keys():
+        if w == query:
+            continue
+        v = kv.get_vector(w).tolist()
+        s = cosine_py(q, v)
+        sims.append((w, s))
+    sims.sort(key=lambda x: x[1], reverse=True)
+    return sims[:topn]
+
+similar_words = most_similar_pure(kv, probe, topn=5)
+print(f"\nWords most similar to '{probe}':")
+
+```
+
+Words most similar to the word "film"
+
+```{python}
+for word, score in similar_words:
+    print(f" {word}: {score:.3f}")
+
+```
+
+Words most similar to 'film':
+ movie: 0.904
+ saga: 0.865
+ shoulders: 0.846
+ anticipation: 0.845
+ letdown: 0.845
+ movie: 0.904
+ saga: 0.865
+ shoulders: 0.846
+ anticipation: 0.845
+ letdown: 0.845
+
+15: Performing word analogies using vector arithmetic, similar to the king/man, queen/woman example formulation
+
+```{python}
+def most_similar_to_vec_pure(kv, vec, exclude=(), topn=1):
+    """Find words most similar to a given vector."""
+    q = list(vec) # ensure plain list
+    sims = []
+    excl = set(exclude)
+    for w in kv.key_to_index.keys():
+        if w in excl:
+            continue
+        v = kv.get_vector(w).tolist()
+        s = cosine_py(q, v)
+        sims.append((w, s))
+    sims.sort(key=lambda x: x[1], reverse=True)
+    return sims[:topn]
+
+candidates = [
+    (["actor", "actress"], ["man"]), # often present in movie_reviews
+    (["good", "bad"], ["positive"]), # sentiment-related
+    (["film", "movie"], ["story"]), # domain-specific
+    (["man", "woman"], ["king"]) # classic analogy
+]
+
+result = None
+for positives, negatives in candidates:
+    if all(t in kv.key_to_index for t in positives + negatives):
+        dim = kv.vector_size
+        q = [0.0]*dim
+        for t in positives:
+            v = kv.get_vector(t).tolist()
+            q = [qi + vi for qi, vi in zip(q, v)]
+        for t in negatives:
+            v = kv.get_vector(t).tolist()
+            q = [qi - vi for qi, vi in zip(q, v)]
+        out = most_similar_to_vec_pure(kv, q, exclude=set(positives+negatives), topn=3)
+        print(f"\nAnalogy: {' + '.join(positives)} - {' - '.join(negatives)} = ?")
+        for word, score in out:
+            print(f" {word}: {score:.3f}")
+        result = out
+        break
+
+```
+
+Analogy: actor + actress - man = ?
+ nominated: 0.800
+ supporting: 0.790
+ nomination: 0.780
+
+```{python}
+if result is None:
+    print("No suitable analogy could be computed with available vocabulary.")
+```
+
+15b: Generating and verifying an explanation, dealing with a result that did not work, regarding the above section
+
+**Specify.** To say the analogy succeeded, I would have expected the word "woman" (to fit into Analogy: actor + actress - man = ?). The smallest piece of evidence of failure is when the top returns consist entirely of topical vocabulary (such as nominated, supporting, nomination as it did) in the co-occurrence context, rather than actual relational analogies.
+
+**Generate.**
+Prompt to ChatGPT (GPT-5.6 Luna) on 2026-10-15:
+Analyze the following output from an attempted analogy using vector arithmetic and explain the result:
+Analogy: actor + actress - man = ?
+ nominated: 0.800
+ supporting: 0.790
+ nomination: 0.780
+
+Output (no code suggested):
+The analogy actor + actress − man = ? is intended to use vector arithmetic to identify a gender-related relationship in word embeddings.
+In an ideal analogy, the vector operation would be:
+$$ \vec{\text{actor}} + \vec{\text{actress}} - \vec{\text{man}} $$
+However, the more conventional analogy for identifying a feminine equivalent would be:
+
+$$ \vec{\text{actor}} - \vec{\text{man}} + \vec{\text{woman}} \approx \vec{\text{actress}} $$
+
+Interpreting the output
+Result	Similarity score	Interpretation
+nominated	0.800	Most similar to the resulting vector
+supporting	0.790	Second-most similar
+nomination	0.780	Third-most similar
+The model returned “nominated,” “supporting,” and “nomination” rather than “actress” or another gender-related term. These words may be associated with acting, award nominations, or supporting roles in the training corpus.
+Why did this happen?
+1. The vector operation may not represent the intended relationship. Subtracting man from a combination of actor and actress does not necessarily isolate gender in the embedding space.
+2. Word embeddings capture contextual associations. The model learns relationships from how words appear together in its training data, so it may associate these terms with acting awards or nominations rather than gender.
+3. Similarity scores are not probabilities. A score of 0.800 indicates a relatively high cosine similarity between the candidate word vector and the resulting vector; it does not mean there is an 80% probability that the answer is correct.
+Conclusion: The output illustrates that vector arithmetic does not always produce the expected semantic analogy. The returned words are likely reflecting contextual associations in the training data rather than the intended gender relationship. To test the gender analogy more directly, use actor − man + woman and check whether actress appears among the nearest neighbors.
+
+**Verify.** The classic analogy, run against my own model:
+
+```{python}
+#| label: classic-analogy-check
+# king - man + woman = ?  Only runs if all three words are in the vocabulary.
+needed = ["king", "man", "woman"]
+missing = [w for w in needed if w not in kv.key_to_index]
+
+if missing:
+    print(f"Not in this vocabulary: {missing}")
+    print("A corpus of movie reviews may simply never use these words often enough.")
+else:
+    dim = kv.vector_size
+    q = [0.0] * dim
+    for t in ["king", "woman"]:
+        q = [qi + vi for qi, vi in zip(q, kv.get_vector(t).tolist())]
+    for t in ["man"]:
+        q = [qi - vi for qi, vi in zip(q, kv.get_vector(t).tolist())]
+    for word, score in most_similar_to_vec_pure(kv, q, exclude=set(needed), topn=5):
+        print(f"  {word}: {score:.3f}")
+```
+
+Analogy: actor + actress - man = ?
+ nominated: 0.800
+ supporting: 0.790
+ nomination: 0.780
+  bonnie: 0.662
+  madly: 0.656
+  tony: 0.655
+  pollock: 0.653
+  ally: 0.651
+
+**What I found:**
+The GenAi said that the analogy failed and explained the output. It did not mention corpus size without being asked, and the prompt did not mention it. The classic analogy used to "verify" did not work-- it did not return "queen" as it should have for "king - man + woman = ?". It instead returned unrelated vocabulary like "bonnie", "madly", "tony", "pollock", and "ally". This shows that any claims made from this embedding are strictly limited to the specific local patterns of the training texts, rather than generalizable semantic concepts or structural rules of language. This can happen when interpreting model evaluation metrics, error analyses, or feature outputs, such as in the case of a sentiment analysis misclassifying a text/word such as the word "bad" in a phrase like "badly needed" or "not bad".
+
+16: Computing word similarities between specific word pairs
+
+```{python}
+word_pairs = [
+    ('film', 'movie'),
+    ('good', 'bad'),
+    ('actor', 'director'),
+    ('love', 'hate')
+]
+
+print("Pairwise word similarities:")
+```
+
+Pairwise word similarities:
+
+```{python}
+for w1, w2 in word_pairs:
+    if w1 in kv.key_to_index and w2 in kv.key_to_index:
+        v1 = kv.get_vector(w1).tolist()
+        v2 = kv.get_vector(w2).tolist()
+        sim = cosine_py(v1, v2)
+        print(f" {w1} <-> {w2}: {sim:.3f}")
+```
+
+Pairwise word similarities:
+ film <-> movie: 0.904
+ good <-> bad: 0.805
+ actor <-> director: 0.484
+ love <-> hate: 0.604
+
+17: Examining most frequent words in vocabulary
+
+```{python}
+from collections import Counter
+
+all_tokens = [token for doc in documents for token in doc]
+word_freq = Counter(all_tokens)
+most_common = word_freq.most_common(20)
+
+print("20 most frequent words:")
+```
+
+20 most frequent words:
+
+```{python}
+for word, count in most_common:
+    print(f" {word}: {count}")
+```
+
+film: 9517
+ one: 5852
+ movie: 5771
+ like: 3690
+ even: 2565
+ good: 2411
+ time: 2411
+ story: 2169
+ would: 2109
+ much: 2049
+ character: 2020
+ also: 1967
+ get: 1949
+ two: 1911
+ well: 1906
+ characters: 1859
+ first: 1836
+ see: 1749
+ way: 1693
+ make: 1642
+
+18: Calculating embedding statistics, calculating average cosine similarity
+
+```{python}
+all_vectors = [kv.get_vector(w).tolist() for w in list(kv.key_to_index.keys())[:100]]
+
+def calculate_stats(vectors):
+    flat = [val for vec in vectors for val in vec]
+    mean_val = sum(flat) / len(flat)
+    variance = sum((x - mean_val)**2 for x in flat) / len(flat)
+    std_val = math.sqrt(variance)
+    min_val = min(flat)
+    max_val = max(flat)
+    return mean_val, std_val, min_val, max_val
+
+mean, std, min_val, max_val = calculate_stats(all_vectors)
+
+print("Embedding matrix statistics (sample of 100 words):")
+```
+
+Embedding matrix statistics (sample of 100 words):
+
+```{python}
+print(f" Mean: {mean:.4f}")
+```
+
+ Mean: 0.0313
+
+```{python}
+print(f" Std: {std:.4f}")
+```
+
+ Std: 0.4177
+
+```{python}
+print(f" Min: {min_val:.4f}")
+```
+
+ Min: -1.4451
+
+```{python}
+print(f" Max: {max_val:.4f}")
+```
+
+ Max: 1.6284
+
+```{python}
+similarities = []
+for i in range(len(all_vectors)):
+    for j in range(i+1, min(i+10, len(all_vectors))): # Compare with next 10 words
+        sim = cosine_py(all_vectors[i], all_vectors[j])
+        similarities.append(sim)
+
+avg_sim = sum(similarities) / len(similarities) if similarities else 0
+print(f"\nAverage cosine similarity (sample): {avg_sim:.4f}")
+```
+
+Average cosine similarity (sample): 0.4381
+
+
+# Part 4: Looking at Large Pre-trained Language Models
+
+19: Preparing environment, loading transformers package and GPT-2 model
+
+```{python}
+#| eval: false
+
+from transformers import pipeline
+
+generator = pipeline('text-generation', model='gpt2')
+```
+
+20: Using GPT-2 to generate text, starting with "Once upon a time" to generate 5 different sequences
+
+```{python}
+#| eval: false
+
+generator.tokenizer.pad_token_id = generator.model.config.eos_token_id
+
+text = generator(
+    "Once upon a time",
+    max_new_tokens=100,
+    num_return_sequences=5
+)
+
+print(text)
+```
+
+```text
+[{'generated_text': 'Once upon a time I wrote a post on the subject of the "Kathleen Wynne government\'s new climate pledge" and the "climate change will cost us $500 billion over the next decade."\n\nI did not include the word "climate" in the post, but I found it interesting that it\'s here as well:\n\nI wonder if the government has any intentions of ending its pledge to reduce carbon emissions in the next five decades. So far, the only thing the Liberals have done in this regard'}, {'generated_text': 'Once upon a time, my whole body was turned upside down and my entire body was completely destroyed. I was dead. I was dead. We had no way to go back, but we could take a good look at the sky and see if we could find any signs of my body."\n\n"Where is it?"\n\n"I\'m being held in a cell in the jail. I\'m in there in the same cell as the other prisoners. The cell in the jail looks like a prison, so it'}, {'generated_text': 'Once upon a time I was in love with the girl\'s hair, the hair that was a thing to be, and the hair that was a thing to be. She never seemed to give me any of that. I never knew where she was, what it was, or how it had felt to me. And I never thought to ask her if I loved her. She was always there for me, and I was always there for her. And, that was the last time I ever met her."\n\nIn'}, {'generated_text': 'Once upon a time, there was a man named Jai. He was a young man, tall and stout, with hair not long at the end of it. He was very handsome, but was not his face. There was a great deal of blood. The man with the face was very beautiful, and he was very handsome. He was dressed in a very red color. He had a great amount of black hair, and he wore a black dress with a white collar. A young man, about four years old'}, {'generated_text': 'Once upon a time, we were living in a state of perpetual war and we had to start anew. Our comrades in the army were on our side and we had to have a general in charge, or else we would be annihilated in the field. Our comrades in the army were at war with each other and our lives would be forever changed. We had to fight to the death and that was what we did. We were fighting with the army and we lost.\n\nWe were fighting to the death. We'}]
+[{'generated_text': 'Once upon a time, you could not understand the thoughts in your head. But now your eyes have seen the results.\n\nYou are now a strong and loving person. You have become a compassionate and compassionate person. You have become a gentle and gentle person. You have become a calm, calm and calm person. You have become a quiet person. You have become a peaceful person. You have become a peaceful person. You have become a peaceful person.\n\nToday, you are a well and strong person.'}, {'generated_text': 'Once upon a time, we thought of the old, the old, the old. But we\'ve made it a big deal to be the first to realize that there\'s a lot of stuff here that we\'re not really getting."\n\nHe added: "When you read the book, you\'re like, \'Okay, I\'m going to start looking at who the best and worst of the best is. And that\'s all I\'m going to do, as far as the best and worst of the worst is.\'"'}, {'generated_text': 'Once upon a time, I have heard a thing. I have heard a thing, and I have seen something; I have seen something, and I have seen something. When it comes to this, you shall find that the truth is not as it seems to you. But what is true is not the truth but the truth.\n\nNow, let us do something to show that there is no truth.\n\nLet us say that a fact is true when it is presented to us and that we accept it as'}, {'generated_text': 'Once upon a time, as the leader of these groups, a few of them would be in the same place, but they were still one hundred and twenty-four years old. That is to say, when they were going to act like a hundred and twenty-two-year-old band of soldiers, they were going to be dressed in camouflage, not that they were armed with a gun, but that they were going to be the ones who would carry the flag and carry the weapons for their own safety. They'}, {'generated_text': 'Once upon a time the Lord would have sent his servants to do the same, but he had not seen the great plan that was to be proposed to him by his servants. He could not have told them of it, for he did not know what they intended to do. But that is what happened to the Lord, for he did not think that the Lord would send His servants there, but that God would give them there, and bring them out of their places of bondage.\n\nAnd now you will see that'}]
+```
+
+**Comparing the two models.** Beyond just having more data, the larger model calculates its probabilities based on the entire history of words in the sentence and paragraph. While my bigram model is completely blind to everything except the single, immediately preceding word, GPT-2 evaluates the combinations and patterns of all the words that came before it. 
+
+# Part 5: Exploring with GenAI and Verifying with Code
+
+## Exercise 1: Asking for an embedding-based measure for a concept, ideally the same as Lab 5 (historical memory)
+
+- **Concept I chose to measure:** Historical memory
+- **Prompt:** How can I measure the concept of "historical memory" in a corpus of text using word embeddings using R?
+- **Model and version:** ChatGPT (GPT-5.6 Luna)
+- **Date:** 2026-10-15
+
+Output:
+To measure historical memory in a text corpus using word embeddings in R, you can define a set of words that represent historical memory, use a word embedding model to identify related terms, and calculate how closely each document is associated with that concept.
+The important distinction is that historical memory is not simply the frequency of words such as history, war, or colonialism. It can also involve how texts represent the past through remembrance, commemoration, historical responsibility, trauma, denial, and competing interpretations of events.
+1. Define how you will measure historical memory
+I would recommend a three-part approach:
+Component	What it measures	Example terms
+Explicit memory language	Direct references to remembering the past	memory, remembrance, commemorate, memorial
+Historical events and experiences	References to past events and their consequences	colonialism, occupation, massacre, war, liberation
+Memory politics	How the past is interpreted, contested, or acknowledged	apology, denial, responsibility, reconciliation, historical revisionism
+These categories provide a starting point, not a definitive or universally valid definition of historical memory. For example, a document mentioning war may discuss current military policy rather than collective remembrance.
+2. Use word embeddings to expand the concept
+Word embeddings represent words as numerical vectors learned from their contexts. Words used in similar contexts tend to have similar vectors.
+You can use embeddings to:
+- Find words semantically related to your initial historical-memory terms.
+- Compare documents with a historical-memory concept vector.
+- Examine how associations with historical memory differ across time periods or groups of texts.
+A key methodological choice is whether to train embeddings on your own corpus or use a pretrained model. Training on your corpus may capture domain-specific diplomatic language, but it requires enough text. A pretrained model may provide more stable representations, but its associations may not reflect the specific historical context you are studying.
+3. R implementation: train embeddings and find related words
+The word2vec package in R supports training word embeddings and retrieving the nearest words to a word or vector. 
+Assume your corpus is a data frame called corpus with one row per document, a text column, and a year column.
+Inspect the results rather than automatically accepting every returned word. A word such as commemoration may be relevant, while a word associated with a common administrative phrase may not be.
+Important: Training quality depends on corpus size, vocabulary coverage, and preprocessing. If your corpus contains relatively few documents, use a pretrained embedding model or a broader, domain-appropriate corpus and validate the results.
+4. Create a historical-memory concept vector
+One practical method is to average the vectors of a carefully selected set of seed words.
+The example combines several related but distinct ideas. I would initially build separate vectors for remembrance, historical responsibility, and contested memory, then compare them. You should also test whether adding or removing seed words substantially changes the nearest neighbors.
+5. Calculate a historical-memory score for each document
+For document-level measurement, a straightforward approach is to compare each document's vector with the historical-memory concept vector using cosine similarity.
+One way to construct a document vector is to average the embeddings of its words. 
+Interpretation:
+- A higher cosine similarity means the document vector is more aligned with the seed-based concept vector.
+- A lower similarity means it is less aligned with that vector.
+- Scores are relative to your corpus, vocabulary, embedding model, and seed terms; they are not probabilities or direct measurements of historical memory itself.
+This basic example treats every word equally and uses simple tokenization. For a more defensible analysis, remove irrelevant tokens, consider meaningful phrases such as historical responsibility and collective memory, and consider weighting words by importance. Documents with very few words represented in the embedding vocabulary should be flagged.
+6. Compare historical memory over time
+If each document has a year, aggregate the scores by year.
+A rise in the score could indicate that documents increasingly use language resembling your historical-memory concept. It does not automatically establish that historical memory became more important: document length, changes in vocabulary, shifts in document type, and the composition of the corpus can also affect the scores.
+7. Validate the measure
+Before using the score as a research variable, I recommend:
+1. Review nearest neighbors. Check whether the model's semantically related words actually reflect your definition of historical memory.
+2. Manually code a sample of documents. Have a clear coding scheme for high, medium, and low evidence of historical-memory discourse, then compare those judgments with the scores.
+3. Test alternative seed sets. Check whether your conclusions persist when you change the seed words or use separate concept dimensions.
+4. Check document types and time periods. Make sure observed trends are not simply due to changes in the kinds of texts included.
+5. Distinguish semantic similarity from prevalence. A document can be semantically related to historical memory without explicitly discussing it. You may want to compare embedding scores with a dictionary-based measure of historical-memory terminology.
+```{r}
+#| label: genai-embedding-approach
+#| eval: false
+library(word2vec)
+
+# One text string per document
+texts <- tolower(corpus$text)
+
+# Train word embeddings
+model <- word2vec(
+  x = texts,
+  type = "skip-gram",
+  dim = 100,
+  window = 5,
+  iter = 20,
+  min_count = 3
+)
+
+# Inspect words most similar to "memory"
+predict(
+  model,
+  newdata = "memory",
+  type = "nearest",
+  top_n = 20
+)
+
+memory_terms <- c(
+  "memory", "remembrance", "commemoration",
+  "memorial", "commemorate", "remember",
+  "colonialism", "occupation", "atrocity",
+  "apology", "reconciliation", "responsibility"
+)
+
+# Extract the word embedding matrix
+embeddings <- as.matrix(model)
+
+# Keep only terms present in the vocabulary
+available_terms <- intersect(
+  memory_terms,
+  rownames(embeddings)
+)
+
+length(available_terms)
+available_terms
+
+memory_vector <- colMeans(
+  embeddings[available_terms, , drop = FALSE]
+)
+
+# Find words closest to the concept vector
+predict(
+  model,
+  newdata = matrix(
+    memory_vector,
+    nrow = 1,
+    dimnames = list("historical_memory", NULL)
+  ),
+  type = "nearest",
+  top_n = 30
+)
+
+# Cosine similarity between two vectors
+cosine_sim <- function(a, b) {
+  denom <- sqrt(sum(a^2)) * sqrt(sum(b^2))
+
+  if (denom == 0) return(NA_real_)
+
+  sum(a * b) / denom
+}
+
+# Average the embeddings of words in each document
+document_vector <- function(text, embeddings) {
+  words <- unlist(strsplit(
+    tolower(text),
+    "[^[:alnum:]]+"
+  ))
+
+  words <- intersect(words, rownames(embeddings))
+
+  if (length(words) == 0) {
+    return(rep(NA_real_, ncol(embeddings)))
+  }
+
+  colMeans(embeddings[words, , drop = FALSE])
+}
+
+# Score each document
+doc_vectors <- lapply(
+  corpus$text,
+  document_vector,
+  embeddings = embeddings
+)
+
+corpus$historical_memory_score <- vapply(
+  doc_vectors,
+  function(v) cosine_sim(v, memory_vector),
+  numeric(1)
+)
+
+annual_memory <- corpus |>
+  filter(!is.na(historical_memory_score)) |>
+  group_by(year) |>
+  summarise(
+    mean_memory_score = mean(
+      historical_memory_score
+    ),
+    median_memory_score = median(
+      historical_memory_score
+    ),
+    n_documents = n(),
+    .groups = "drop"
+  )
+
+annual_memory
+
+library(ggplot2)
+
+ggplot(
+  annual_memory,
+  aes(x = year, y = mean_memory_score)
+) +
+  geom_line() +
+  geom_point() +
+  labs(
+    title = "Historical-Memory Concept Similarity Over Time",
+    x = "Year",
+    y = "Mean cosine similarity"
+  ) +
+  theme_minimal()
+```
+
+**Interrogating it:**
+The tool did not specify an actual volume or size threshold (such as a specific word count or document number) required to train a usable model. Instead, it handed over generalized code chunks that assume a placeholder data frame (corpus$text) and execute regardless of the actual corpus scale. It only offered a generic conceptual warning in the text stating that training an embedding "requires enough text" and that quality "depends on corpus size." It distinguished between training my own embedding and using a pre-trained one. Between the two approaches, the Lab 5 dictionary would be more defensible to a skeptical reader because its rules are more transparent and verifiable. I would have to show list of keywords to prove they match the definition of historical memory, and sample sentences from the texts to prove those words were caught in the correct context. To defend the embedding measure, I would have to show them the words closest to the concept vector and the highest-scoring documents to prove the model is capturing genuine meaning.
+
+## Exercise 2: The Question the Model Cannot Answer
+
+- **Question I asked about my own corpus:** What summit meetings took place where between 2019-2022?
+- **Prompt:** According to my corpus, the official archived summaries on the Japanese MOFA website for Japan-Republic of Korea relations, what summit meetings took place where between 2019-2021? https://www.mofa.go.jp/region/asia-paci/korea/archives.html
+- **Model and version:** ChatGPT (GPT-5.6 Luna)
+- **Date:** 2026-10-16
+- **What it said:**
+According to the Japanese MOFA’s Japan–Republic of Korea Relations archive, the following summit meetings took place between 2019 and 2022:
+Date	Summit meeting	Location
+December 24, 2019	Eighth Japan–China–ROK Trilateral Summit	Chengdu, China 
+
+Ministry of Foreign Affairs of Japan
+November 13, 2022	Japan–ROK Summit Meeting (bilateral)	Phnom Penh, Cambodia, on the sidelines of ASEAN-related summit meetings 
+
+Ministry of Foreign Affairs of Japan
+November 13, 2022	Japan–U.S.–ROK Summit Meeting (trilateral)	Phnom Penh, Cambodia 
+
+Ministry of Foreign Affairs of Japan
+For your strictly bilateral corpus: only the November 13, 2022 Japan–ROK Summit Meeting qualifies. The archive lists no bilateral Japan–ROK summit meetings in 2019, 2020, or 2021. The 2019 and 2022 trilateral meetings should be excluded if your inclusion criteria require strictly bilateral texts.
+
+**Reflection:** It answered, and was correct-- three summit meetings took place in the time period, and it accurately reported the parties, dates, and locations. At the retrieval step, a RAG system would have explicitly scanned and extracted the raw text content from the provided MOFA archive URL to verify the dates against live documentation before generating any response.
+
+
+## Exercise 3: Reflection
+
+The common failure mode is over-reliance on automated, fluent outputs without validation, leading to errors where structural failures are masked by realistic-sounding rationalizations or arbitrary scores. Manually checking each step of the way and verifying against the raw data, steps, and output would help catch both. Because embeddings learn meaning strictly from usage, they encode the assumptions, structural ideologies, and contextual associations of the specific group that authored the text at that moment in time.  For research about people, this implies that an embedding model does not capture one objective truth. It serves as a reflection of the current context and should not be taken as the final, unquestioned answer. For my final project, I will use both dictionaries and embeddings to capture different dimensions of the text. The dictionary will perform explicit concept tracking by counting predefined, theoretically grounded keywords, while the embedding model will help identifying related words and measuring document similarities that don't rely on exact string matches. I would have to present my work each step of the way, including exact dictionary keyword lists, to show the process and confirm genuine meaning is being captured.

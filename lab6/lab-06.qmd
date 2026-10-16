@@ -1,0 +1,206 @@
+---
+title: "Lab 6: Word Embeddings, Language Models, and LLMs in R and Python"
+author: "Your Name"
+date: today
+format:
+  html:
+    self-contained: true
+    code-overflow: wrap
+  pdf:
+    titlepage: true
+    toc: true
+    toc-depth: 2
+    code-block-wrap: true
+execute:
+  echo: true
+  warning: false
+  message: false
+editor: source
+---
+
+# Introduction
+
+Write a short paragraph introducing this lab. This is designed to help you remember to practice literate programming in both R and Python, as well as to practice prompting.
+
+## Setting Up Your Python Environment
+
+This lab uses both R and Python in one document. Quarto handles that automatically with the knitr engine and the reticulate package.
+
+**Do not add a `jupyter:` key to the YAML header above.** Doing so forces Quarto to run the whole document through a single Python kernel, and your R chunks are then never executed, with no error reported. You saw this in Lab 5.
+
+**Do not put a file path inside `use_condaenv()`.** It takes the name of a conda environment, not a path to an interpreter. `use_python()` is the function that takes a path.
+
+```{r}
+#| label: setup-python-env
+Sys.setenv(KMP_DUPLICATE_LIB_OK = "TRUE")
+library(reticulate)
+use_condaenv("itec724", required = TRUE)
+```
+
+The `Sys.setenv()` line must stay on the first line of the first chunk. Two copies of the OpenMP runtime end up in one process when reticulate loads Python inside R, and without that setting the render can stop with `OMP: Error #15` before any of your code runs. The instructions explain what the setting does and what it costs.
+
+## Checking That Your Document Actually Runs
+
+The chunk below must produce output. Read its result before you do anything else in this document.
+
+```{r}
+#| label: canary-r
+cat("R is executing.\n")
+cat("  R version:", R.version.string, "\n")
+cat("  Rendered: ", format(Sys.time(), "%Y-%m-%d %H:%M"), "\n")
+```
+
+**If it shows its code with nothing beneath it**, your R chunks are not being executed. The render will still finish and the PDF will still look complete, but none of your R results are real and nothing will say so. Stop and fix that before continuing. The usual cause is a `jupyter:` line in the YAML header.
+
+**The matching Python check is in Part 3, not here.** Starting Python this early loads a second set of numerical libraries into the R process, and text2vec then crashes when it builds its co-occurrence matrix in Part 1. Part 3 is where Python first enters this document, and that is deliberate. Do not move it earlier.
+
+## Before You Start
+
+Three setup steps from the pre-lab must be done before anything here will run.
+
+1. **The Python environment.** The `setup-python-env` chunk above must run first, and the checks above must show an interpreter inside `envs/itec724`.
+2. **The packages**, in R (text2vec, word2vec, tokenizers, gutenbergr) and in the `itec724` environment (gensim, nltk, numpy, transformers, torch).
+3. **The GPT-2 weights.** Roughly 500 MB, downloaded once in the Console. A download inside a render is the same trap you met in Labs 4 and 5.
+
+## Section 1: R Example
+
+Write a short paragraph introducing this section of the lab.
+
+## R Example
+
+```{r}
+#| label: r-example
+summary(cars)
+```
+
+## Section 2: Python Example
+
+Write a short paragraph introducing this section of the lab.
+
+**There is no Python chunk here, on purpose.** In this lab, Python does not start until Part 3. Starting it earlier loads a second set of numerical libraries into the R process, and text2vec then crashes when it builds its co-occurrence matrix in Part 1. Your Python example is the `canary-python` chunk at the top of Part 3. Do not add a Python chunk above this line.
+
+## Section 3: Prompting Practice
+
+Write a short paragraph introducing this section of the lab.
+
+## Your Work
+
+Continue here following the instructions and deliverables in `Lab6_Instructions.pdf`. Most deliverables you complete by following the worked code in the PDF; add them below in the order they appear. One step asks you to **Specify**, **Generate**, and **Verify**, and Part 5 asks you to hand embedding work to a GenAI tool and then check what it produces. A slot for each of those is already in place below.
+
+### Part 1: Building and Using Word Embeddings
+
+Deliverables 1 through 6 go here.
+
+### Part 2: Building Simple Bi-Gram Language Models
+
+Deliverables 7 through 10 go here.
+
+### Part 3: Word Embeddings in Python
+
+Deliverables 11 through 18 go here. Run the `init-threads` chunk from the instructions first, then these two checks, then the rest of this part.
+
+```{r}
+#| label: check-python-config
+py_config()
+```
+
+```{python}
+#| label: canary-python
+import sys
+print("Python is executing.")
+print("  Interpreter:", sys.executable)
+```
+
+The `python:` line must point inside `envs/itec724`, and the Python block must print an interpreter path containing `envs/itec724`. If either is wrong, stop here rather than continuing into Part 4.
+
+#### Deliverable 15b: Generate and Verify an Explanation
+
+**Specify.** Written before I generate anything:
+
+- What word would have to come back for me to say the analogy succeeded?
+- What is the smallest piece of evidence that would convince me it failed?
+
+**Generate.**
+
+```{python}
+#| label: analogy-explanation-generated
+# Paste the explanation your GenAI tool gave you here, as a comment,
+# along with any code it suggested.
+```
+
+**Verify.** The classic analogy, run against my own model:
+
+```{python}
+#| label: classic-analogy-check
+# king - man + woman = ?  Only runs if all three words are in the vocabulary.
+needed = ["king", "man", "woman"]
+missing = [w for w in needed if w not in kv.key_to_index]
+
+if missing:
+    print(f"Not in this vocabulary: {missing}")
+    print("A corpus of movie reviews may simply never use these words often enough.")
+else:
+    dim = kv.vector_size
+    q = [0.0] * dim
+    for t in ["king", "woman"]:
+        q = [qi + vi for qi, vi in zip(q, kv.get_vector(t).tolist())]
+    for t in ["man"]:
+        q = [qi - vi for qi, vi in zip(q, kv.get_vector(t).tolist())]
+    for word, score in most_similar_to_vec_pure(kv, q, exclude=set(needed), topn=5):
+        print(f"  {word}: {score:.3f}")
+```
+
+**What I found:**
+
+- Did the assistant tell me the analogy had failed, or did it explain the output?
+- Did it mention corpus size at any point without being asked?
+- Did the classic analogy work on my model? If the words were missing from the vocabulary entirely, what does that tell me about claims made from this embedding?
+- A fluent explanation of a wrong result is harder to catch than an error message. Where else in my own project could that happen?
+
+### Part 4: Take a Brief Look at Using Large Pre-trained Language Models
+
+Deliverables 19 and 20 go here.
+
+**Comparing the two models.** My two or three sentences on what GPT-2 has that my bigram model does not, beyond more data:
+
+### Part 5: Exploring with GenAI and Verifying with Code
+
+For each exercise, record the prompt, the model and version, the date, and the output.
+
+#### Exercise 1: Ask for an Embedding-Based Measure
+
+- **Concept I chose to measure:**
+- **Prompt:**
+- **Model and version:**
+- **Date:**
+
+```{r}
+#| label: genai-embedding-approach
+# Paste any code your GenAI tool gave you here.
+```
+
+**Interrogating it:**
+
+- Did it tell me how much text I would need to train a usable embedding, or hand me code that would run on any corpus regardless of size?
+- Did it distinguish between training my own embedding and using a pre-trained one?
+- Compared with my Lab 5 dictionary for the same concept, which could I defend to a sceptical reader, and what would I have to show them?
+
+#### Exercise 2: The Question the Model Cannot Answer
+
+- **Question I asked about my own corpus:**
+- **Prompt:**
+- **Model and version:**
+- **Date:**
+- **What it said:**
+
+**Checked against my data:** what was right, what was wrong, and whether I could have told them apart from the response alone:
+
+**What a RAG system would have done differently at the retrieval step:**
+
+#### Exercise 3: Reflection
+
+My reflection:
+
+- Lab 5 gave three sentiment lexicons that disagreed about one book. Lab 6 gave an analogy that failed and an explanation that made it sound successful. What is the common failure mode, and what habit would catch both?
+- Embeddings learn meaning from usage, and my corpus records how particular people wrote at a particular time. What does my embedding encode besides meaning, and what does that imply for research about people?
+- For my final project, will I use embeddings, dictionaries, or both? What is each one doing for me, and what would I have to report so a reader could judge the result?
