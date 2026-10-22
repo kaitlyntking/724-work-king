@@ -1,0 +1,1378 @@
+---
+title: "Lab 7: Natural Language Processing (NLP), Parts of Speech Tagging (POS), and Named Entity Recognition (NER)"
+author: "Kaitlyn King"
+date: today
+format:
+  html:
+    self-contained: true
+    code-overflow: wrap
+  pdf:
+    titlepage: true
+    toc: true
+    toc-depth: 3
+    code-block-wrap: true
+execute:
+  echo: true
+  warning: false
+  message: false
+editor: source
+---
+
+```{r, include=FALSE}
+# Corrected global override for the reticulate stream bug
+fix_reticulate <- function(...) {
+  if ("reticulate" %in% loadedNamespaces()) {
+    assignInNamespace("py_capture_output", function(expr, type) { expr }, ns = "reticulate")
+  }
+}
+
+# Run the fix immediately if reticulate is already loaded
+fix_reticulate()
+
+# Set a hook to run the fix the exact microsecond reticulate loads later
+setHook(packageEvent("reticulate", "onLoad"), fix_reticulate)
+```
+
+# Introduction
+
+In this lab, I work with text data to explore how computational tools can identify patterns and information in written documents. Using the Clinton email collection, I examine how automated methods interpret words in context and identify references to people and places. The exercises highlight the ways in which these tools can make mistakes, and reviewing and verification is therefore necessary.
+
+## Setting Up Your Python Environment
+
+I am setting up the Python environment using use_condaenv() to record which environment to use, the itec724 path. 
+
+```{r}
+#| label: setup-python-env
+Sys.setenv(KMP_DUPLICATE_LIB_OK = "TRUE")
+library(reticulate)
+use_condaenv("itec724", required = TRUE)
+```
+
+## Setting Up Your R System Environment
+
+I am setting up the R environment and setting the system locale.
+
+```{r}
+#| label: setup-r-locale
+Sys.setlocale("LC_CTYPE", "en_US.UTF-8")
+Sys.setlocale("LC_COLLATE", "C")
+
+#[1] "en_US.UTF-8"
+#[1] "C"
+```
+
+## Checking That Your Document Actually Runs
+
+I am checking that the document runs properly, using cat(), which should print an output of the R version being used.
+
+```{r}
+#| label: canary-r
+cat("R is executing.\n")
+cat("  R version:", R.version.string, "\n")
+cat("  Rendered: ", format(Sys.time(), "%Y-%m-%d %H:%M"), "\n")
+```
+
+It prints the following, confirming it works:
+
+R is executing.
+  R version: R version 4.6.1 (2026-06-24) 
+  Rendered:  2026-10-21 11:00 
+
+## Load Your Libraries
+
+I am loading in the libraries that will be necessary for this lab. I also install "openNLPmodels.en" from the outside repository. I load in once with the console only "install.packages("rJava", type = "source")" and "spacy_install(envname = "itec724", lang_models = "en_core_web_sm")". I also load in the NLTK resources in the console.
+
+```{r}
+#| label: load-libraries
+library(NLP)
+library(openNLP)
+library(openNLPmodels.en)
+library(pbapply)
+library(stringr)
+library(doBy)
+library(tm)
+library(purrr)
+library(dplyr)
+library(magrittr)
+library(spacyr)
+library(pbapply)
+
+library(gridExtra)
+library(ggthemes)
+library(sf)
+```
+
+## Section 1: R Example
+
+This section provides an example of using R to work with data. The example uses the built-in cars dataset and the summary() function.
+
+```{r}
+#| label: r-example
+summary(cars)
+```
+
+Output:
+     speed           dist       
+ Min.   : 4.0   Min.   :  2.00  
+ 1st Qu.:12.0   1st Qu.: 26.00  
+ Median :15.0   Median : 36.00  
+ Mean   :15.4   Mean   : 42.98  
+ 3rd Qu.:19.0   3rd Qu.: 56.00  
+ Max.   :25.0   Max.   :120.00  
+
+The output shows the minimum, maximum, medianm mean, and quartiles for speed and distance.
+
+## Section 2: Python Example
+
+This Python exmple starts in Part 3, canary-python.
+
+## Section 3: Prompting Practice
+
+This section focuses on using AI prompts to help with coding tasks and then checking whether the responses are correct. 
+
+# Your Work
+
+## Part 1: Parts of Speech (POS) Tagging in openNLP
+
+### Deliverable 1: Get your working directory and paste below
+
+I am using getwd() to get my working directory, which is the path I am working out of in the Lab (where my data and everything sits).
+
+```{r}
+#| label: get-working-directory
+getwd()
+```
+
+The output is: [1] "/Users/kaitlynking/Desktop/724/724-work/lab7". This shows I am working out of the correct location, the Lab 7 folder.
+
+### Deliverable 2: Create Some Sample Text
+
+I am creating sample text to do a test, creating the object "s" that contains text including "Pierre Vinken, 61 years old, will join the board as a " and others, and then using as.String() to present it as a string of text. 
+
+```{r}
+#| label: create-sample-text
+s <- paste(c('Pierre Vinken, 61 years old, will join the board as a ',
+'nonexecutive director Nov 29. ',
+'Mr. Vinken is chairman of Elsevier, N.V., ',
+'the Dutch publishing group.'),
+collapse = '')
+s <- as.String(s)
+s
+```
+
+The output is: Pierre Vinken, 61 years old, will join the board as a nonexecutive director Nov 29. Mr. Vinken is chairman of Elsevier, N.V., the Dutch publishing group. This is the combined text pieces we put together in the "s" object, put together as a String object.
+
+### Deliverable 3: Create Sentence and Word Token Annotations
+
+I am using the Maxent_Sent_Token_Annotator() function to create a sentence token annotation object "sent_token_annotator". I am using the Maxent_Word_Token_Annotator() function to create a word token annotation object "word_token_annotator". Using the NLP::annotate(), I am creating an object "a2" that has the result of annotating s with both word_token_annotator and sent_token_annotator. 
+
+```{r}
+#| label: setup-annotators
+sent_token_annotator <- Maxent_Sent_Token_Annotator()
+word_token_annotator <- Maxent_Word_Token_Annotator()
+a2 <- NLP::annotate(s, list(sent_token_annotator, word_token_annotator))
+a2
+```
+
+The output is an annotation object that tracks the structural boundaries of the text, mapping out exactly two sentences and 32 individual words by recording their precise start and end character positions.
+
+I am then creating an object called "pos_tag_annotator", which has the result of the Maxent_POS_Tag_Annotator() function. After that, I am creating the object "a3", which has the result of annotating s with pos_tag_annotator and the "a2" object. 
+
+```{r}
+pos_tag_annotator <- Maxent_POS_Tag_Annotator()
+a3 <- NLP::annotate(s, pos_tag_annotator, a2)
+a3
+```
+
+This output builds upon the previous work, adding the POS tags (such as NNP for proper nouns and VB for verbs).
+
+After reviewing the results, I am then creating the object "a3w", which is results from "a3" where the type is "word". 
+
+```{r}
+a3w <- subset(a3, type == "word")
+a3w
+```
+
+The output isolated the 32 individual word tokens by removing the "sentence" metadata rows, providing a streamlined dataset focused entirely on each word's specific placement.
+
+After reviewing the results, I create an object "tags" with the sapply() function, extracting the POS tags from a3w.
+
+```{r}
+tags <- sapply(a3w$features, "[[", "POS")
+tags
+```
+
+The output is a flat character vector containing only the POS abbreviation tags for all 32 words, cleanly extracted in order from the complex feature lists.
+
+I then view the counts using table().
+
+```{r}
+table(tags)
+
+#  ,   .  CD  DT  IN  JJ  MD  NN NNP NNS  VB VBZ 
+#  4   2   2   3   2   3   1   5   7   1   1   1 
+```
+
+The output shows a count of each tags, with NNP (proper nouns) the highest count at 7. Given the sample text, I did expect a high number of proper nouns, as well as punctuation, so this makes sense.
+
+### Deliverable 4: Extract Tokens and POS Pairs
+
+I am taking the "a3w" object from the previous deliverable, extracting and printing each isolated word paired with its POS with sprintf().
+
+```{r}
+#| label: extract-pos-pairs
+sprintf("%s/%s", s[a3w], tags)
+```
+
+This prints the word and POS pairs as expected. Reviewing the results, I would have tagged "publishing/NN" differently-- perhps as VBG (verb in gerund form), given the context of it being in the name "Dutch publishing group".
+
+## Part 2: Applying Named Entity Recognition (NER) to the Clinton Email Dataset
+
+### Deliverable 5: Import and Organize the Clinton Email Dataset
+
+This part of the lab is an exercise in applying NER. Working with a subset of the Clinton Email Dataset, the first step is to import and organize the data. I use list.files() to pull the correct file from the correct folder, into a structured list using a progress-tracked loop, then cleaning the file extensions from the vector to assign clean document names.
+
+```{r}
+#| label: import-clinton-data
+tmp <- list.files(path = "data/C8_final_txts/", pattern = "*.txt", full.names = TRUE)
+emails <- pblapply(tmp, readLines)
+names(emails) <- gsub("\\.txt$", "", basename(tmp))
+```
+
+The resulting output is a cleanly named list of text vectors, where each element contains the raw lines of a specific email indexed by its original file name without the file extension-- I can confirm this by looking at the variables pane in Positron.
+
+### Deliverable 6: Examine the Clinton Email Dataset
+
+I am next examining one email, viewing it to verify the previous step worked and to familiarize with the corpus, before moving into cleaning.
+
+```{r}
+#| label: examine-clinton-email
+emails[[1]]
+```
+
+The output shows a typical DoS header line and typical email structure, with subject, involved email addresses, date/time, adn the body of text itself. Much of this is informational metadata, not actual email text content.
+
+### Deliverable 7: Create a Custom Function to Clean the Emails
+
+The next step is to clean the emails, so I am creating a custom function that strips out the first line of an email, collapses the remaining text into a single string, and removes email addresses, specific DoS boilerplate headers, numbers, and numerical symbols before converting the final output into a specialized NLP String object.
+
+```{r}
+#| label: create-email-cleaning-function
+txtClean <- function(x) {
+  x <- x[-1]
+  x <- paste(x, collapse = " ")
+  x <- str_replace_all(x, "[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\\.[a-zA-Z0-9-.]+", "")
+  x <- str_replace_all(x, "Doc No.", "")
+  x <- str_replace_all(x, "UNCLASSIFIED U.S. Department of State Case No.", "")
+  x <- removeNumbers(x)
+  x <- as.String(x)
+  return(x)
+}
+```
+
+As described, this will remove the first line of each email, email addresses, two pieces of DoS boilerplate, and all numbers. This creates a clean dataset for use, but with limitations-- for example, removing numbers removes any ability to detect or assess dates, times, or other number-related things.
+
+### Deliverable 8: Apply the Cleaning Function to the Clinton Email Dataset
+
+Before applying to the entire corpus, I am testing this cleaning function on one email to confirm it works.
+
+```{r}
+#| label: clean-one-email
+txtClean(emails[[1]])[[1]]
+```
+
+The test output demonstrates that the cleaning function successfully stripped the targeted boilerplate texts and email addresses, though residual header fields, empty brackets (< >), and raw formatting artifacts like trailing slashes or page breaks still remain in the text.
+
+Next, I apply this function to all emails and then review an email to check.
+
+```{r}
+#| label: clean-all-emails
+allEmails <- pblapply(emails, txtClean)
+allEmails[[2]][[1]][1]
+```
+
+The output shows the cleaning function was successfully applied to the entire corpus, and reviewing the one email shows the same residual features (like <>).
+
+### Deliverable 9: Create the Entity Annotators
+
+I am creating objects to use as annotators to mark persons, locations, and organizations, to be able to annotate categories of entities. I then create an object to hold the sentence annotator, one to hold the word annotator, and one to hold the POS tag annotator.
+
+```{r}
+#| label: create-entity-annotators
+persons <- Maxent_Entity_Annotator(kind = 'person')
+locations <- Maxent_Entity_Annotator(kind = 'location')
+organizations <- Maxent_Entity_Annotator(kind = 'organization')
+sentTokenAnnotator <- Maxent_Sent_Token_Annotator(language = 'en')
+wordTokenAnnotator <- Maxent_Word_Token_Annotator(language = 'en')
+posTagAnnotator <- Maxent_POS_Tag_Annotator(language = 'en')
+```
+
+The output shows the initialization of six distinct Maxent annotator objects in R, which configures the specific natural language processing pipelines required to identify structural boundaries, grammatical roles, and named entities across the text. I can confirm these in the Variables > Functions side pane, and will apply them in the next deliverable.
+
+### Deliverable 10: Annotate the Clinton Email Dataset Using a For Loop
+
+Using for loops, I am applying each annotator to be able to annotate each document according to our previously decided categories.
+
+```{r}
+#| label: annotate-emails
+#| output: false
+annotationsData <- list()
+for (i in 1:length(allEmails)) {
+  print(paste('starting annotations on doc', i))
+  annotations <- NLP::annotate(allEmails[[i]], list(sentTokenAnnotator,
+                                                    wordTokenAnnotator,
+                                                    posTagAnnotator,
+                                                    persons,
+                                                    locations,
+                                                    organizations))
+  annDF <- as.data.frame(annotations)[, 2:5]
+  annDF$features <- unlist(as.character(annDF$features))
+
+  annotationsData[[tmp[i]]] <- annDF
+  print(paste('finished annotations on doc', i))
+}
+```
+
+I watched the console run through starting and finishing annotations on each document. I can verify this worked by checking and viewing the "annDF".
+
+### Deliverable 11: Extract Terms from the Clinton Email Dataset
+
+Having successfully annotated the documents, I am now extracting the terms by index from each document. I am looping through the email corpus and its matching annotations to extract the raw text string for every identified token, sentence, and entity using character substring coordinates so that each linguistic element is explicitly paired with its contextual text.
+
+```{r}
+#| label: obtain-terms
+#| output: false
+allData <- list()
+for (i in 1:length(allEmails)) {
+  x <- allEmails[[i]] # an individual document
+  y <- annotationsData[[i]] # that document's annotation information
+  print(paste('starting document:', i, 'of', length(allEmails)))
+
+  # for each row in the annotation information, extract the term by index
+  POSls <- list()
+  for (j in 1:nrow(y)) {
+    annoChars <- ((substr(x, y[j, 2], y[j, 3]))) # substring position
+    
+    z <- data.frame(doc_id = i,
+                    type = y[j, 1],
+                    start = y[j, 2],
+                    end = y[j, 3],
+                    features = y[j, 4],
+                    text = as.character(annoChars))
+    POSls[[j]] <- z
+  }
+  # bind each document's annotations and terms into a single data frame 21
+  docPOS <- do.call(rbind, POSls)
+  # each document gets an individual data frame of terms and annotations
+  allData[[i]] <- docPOS
+}
+```
+
+I watched this in the console loop through every document. The output is a master list of data frames where each email has its own consolidated table tracking the document ID, structural type, character boundaries, feature attributes, and the actual extracted text string for every single annotation. This can be verified by viewing "docPOS".
+
+### Deliverable 12: Subset the Clinton Email Dataset
+
+The next step is to subset. I am filtering the master list of document annotations into lists based on the person/location/organization entity type, then consolidating the original list into a flat master data frame to make the extracted text easier to query, aggregate, and visualize.
+
+```{r}
+#| label: subset-data
+#| output: false
+people <- pblapply(allData, subset, grepl("*person", features))
+locaction <- pblapply(allData, subset, grepl("*location", features))
+organization <- pblapply(allData, subset, grepl("*organization", features))
+
+people
+locaction
+organization
+
+# Or if you prefer to work with flat objects, make it a data frame with all the information
+POSdf <- do.call(rbind, allData)
+```
+
+The output shows three filtered lists of sub-datasets isolating only rows containing "person", "location", or "organization" metadata features. For example, "people" shows names like "Donald Y", "Susan D", and "Jake", but also other text/metadata like "Cc" in "Wendy R Cc". I had expected the people list to only extract actual, standalone human names, but  the text still contains residual email headers and such metadata.
+
+I am subsetting with two conditions, focusing on the feature "person" to find the people in email 1 (doc_id == 1).
+
+```{r}
+subset(POSdf, POSdf$doc_id == 1 & grepl("*person", POSdf$features) == TRUE)
+```
+
+The output shows the people found in email 1 are Lona J <, Sullivan, and Jacob J. 
+
+### Deliverable 13: Reading the Entity Output Critically
+
+I am now looking at the combined dataframe POSdf, subsetting for the features I want (person, location, organization), to isolate rows matching these specific entity features. I am then using head() to examine the first 20 extracted text, for my own verification.
+
+```{r}
+#| label: ner-on-subsets
+people_found <- subset(POSdf, grepl("person", POSdf$features))
+places_found <- subset(POSdf, grepl("location", POSdf$features))
+orgs_found <- subset(POSdf, grepl("organization", POSdf$features))
+head(people_found$text, 20)
+```
+
+The output returns the first 20 names. Most of these make sense, like "Jacob J" and "Jim". Some results show other data were included  extranneously, like the "<" in "Lona J <" and "Insofar" in "Ron Kirk Insofar" and "FYI" in "Ron Kirk FYI". This was interesting and against my initial expectation of clean names.
+
+I then do the same verification for places and organizations.
+
+```{r}
+head(places_found$text, 20)
+
+head(orgs_found$text, 20)
+```
+
+Similarly, most results make sense (like "Hill" and "Germany" for places and "Treasury" and "National Security Council" for organizations), but some had extranneous text (like "Jacbob 1; Pella" in places and "Opel." for organizations). 
+
+**Three false positives** Three entries I believe are wrong are: 1. "Jacob" should be a name, not a place; 2. "WH Eric Crosby" should be separate-- with "WH" referring to "White House" which should be an organization and "Eric Crosby" which should be a name; 3. "Lona J <" should not have < in it.
+
+### Deliverable 14: Annotate Entities with an openNLP Pipeline
+
+I am encapsulating the individual NLP components into a unified, reusable processing function that streamlines the conversion of raw documents into fully tokenized and entity-tagged plaintext objects.
+
+```{r}
+#| label: ner-pipeline
+annotate.entities <- function(doc, annotation.pipeline) {
+  annotations <- NLP::annotate(doc, annotation.pipeline)
+  AnnotatedPlainTextDocument(doc, annotations)
+}
+
+ner.pipeline <- list(
+  Maxent_Sent_Token_Annotator(),
+  Maxent_Word_Token_Annotator(),
+  Maxent_POS_Tag_Annotator(),
+  Maxent_Entity_Annotator(kind = "person"),
+  Maxent_Entity_Annotator(kind = "location"),
+  Maxent_Entity_Annotator(kind = "organization")
+)
+
+```
+
+The output displays the metadata profile of the initialized ner.pipeline list, confirming that all six distinct OpenNLP model engines spanning sentence boundaries, words, grammatical roles, and the  target entity types (person, location, organization) are loaded into R memory and ready for text processing.
+
+### Deliverable 15: Apply the Annotation Function
+
+I am now applying the annotation function to the entire email list. I am using pblapply to pass the entire email corpus through the newly defined annotation pipeline, converting the metadata of each document into a data frame. 
+
+```{r}
+#| label: apply-all-ner
+all.ner <- pblapply(allEmails, annotate.entities, ner.pipeline)
+all.ner <- pblapply(all.ner, function(doc) {
+  as.data.frame(doc[["annotations"]])
+})
+```
+
+I am executing a str() check on the first document to verify its internal structure.
+
+```{r}
+#| label: inspect-all-ner
+str(all.ner[[1]], max.level = 1)
+```
+
+The output shows an empty data frame containing zero observations of zero variables, which indicates that the metadata extraction process completely failed for the first document in the corpus.
+
+## Part 3: Conducting NLP Analysis with spacyr
+
+**Python starts here.** Returning to the pre-lab checks, I am making sure Python is all set up and running properly.
+
+### Deliverable 16: Start Python and Initialize spaCy
+
+I am verifying that the active Python environment inside my current workspace is running correctly and pointing to the intended executable file path.
+
+```{r}
+#| label: check-python-config
+py_config()
+```
+
+The output shows a breakdown of the active Python architecture and interpreter path. Mine is /opt/anaconda3/envs/itec724/bin/python, confirming I am in the correct place.
+
+I am printing the active system interpreter from the Python engine to definitively confirm which background workspace is executing my code block.
+
+```{python}
+#| label: canary-python
+import sys
+print("Python is executing.")
+print(" Interpreter:", sys.executable)
+```
+
+Python is executing.
+ Interpreter: /opt/anaconda3/envs/itec724/bin/python
+
+This output again confirms I am in the right place.
+
+I am now initializing spaCy, calling the small English model "en_core_web_sm" that was installed in the pre-lab.
+
+```{r}
+#| label: initialize-spacy
+spacy_initialize(model = "en_core_web_sm")
+
+```
+
+Running this returned a confirmation that it was successfully initialized: successfully initialized (spaCy Version: 3.8.16, language model: en_core_web_sm).
+
+### Deliverable 17: Parse Sample Text with spacyr
+
+I am first practicing with spacyr with a sample text. To do this, I am creating an object "txt" with two sample documents, each one sentence. Then using spacy_parse() I parse the documents to see the details and save the results as "parsedtxt".
+
+```{r}
+#| label: sample-of-spacyr
+txt <- c(d1 = "spaCy is great at fast natural language processing.",
+d2 = "Mr. Smith spent two years in North Carolina.")
+txt
+
+txt
+
+parsedtxt <- spacy_parse(txt)
+parsedtxt
+
+```
+
+The txt output shows the sentences tht make up "d1" and "d2". The parsedtxt output shows the parsed information, including which document it is (d1 or d2), sentence and token ID, the specific token and lemma, and the POS and entity labels.
+
+### Deliverable 18: Review the Parsed Text
+
+Taking the output from the previous deliverable, I am reviewing the parsed text. I am testing removing the lemma and entity fields from display below.
+
+```{r}
+#| label: parse-with-spacy
+spacy_parse(txt, tag = TRUE, entity = FALSE, lemma = FALSE)
+```
+
+This output shows the original output, which entity and lemma columns hidden and tag shown. As before, there are two doc_id's, d1 and d2, the sentence ID the sequential counter tracking sentence boundaries, token ID the precise sequential position of the item (word/punctuation/etc.), token the actual item, POS the Universal Part-of-Speech tag, and tag the Penn Treebank POS tag.
+
+### Deliverable 19: Tokenize with spacyr
+
+Using the original sample text "txt", I am using spacyr to tokenize directly with spacy_tokenize() function.
+
+```{r}
+#| label: tokenize-with-spacyr
+spacy_tokenize(txt)
+```
+
+The output shows a named list of character vectors where each document ID (d1 and d2) maps directly to a sequential array of its isolated word tokens and punctuation marks.
+
+### Deliverable 20: Tokenize Text into a Data Frame
+
+Using the sample "txt", I am tokenizing the text into a dataframe. Using spacy_tokenize(), I am also removing punctuation, and pipe tail() to print the last rows. By setting output = "data.frame", the tokenized list format has been restructured into a tidy two-column tabular layout (doc_id and token).
+
+```{r}
+#| label: tokenize-into-a-dataframe
+spacy_tokenize(txt, remove_punct = TRUE, output = "data.frame") %>%
+  tail()
+```
+
+The output shows the final six rows of a flattened data frame containing the tokenized words from document d2, where setting remove_punct = TRUE has successfully stripped out all trailing sentence periods. The printout displays the tabular sequence from row 11 to 16, isolating the exact word order of the document's final clause: "spent", "two", "years", "in", "North", and "Carolina".
+
+### Deliverable 21: Extract Named Entities From Parsed Text
+
+I am running a specialized entity extraction function on a parsed text dataset to isolate and synthesize the text's named entities into a structured table. This is to filter out standard words and POS so that I can directly look at the specific people, organizations, or geopolitical locations mentioned across my text documents.
+
+```{r}
+#| label: extract-entities-from-parsed-text
+parsedtxt <- spacy_parse(txt, lemma = FALSE, entity = TRUE, nounphrase = TRUE)
+entity_extract(parsedtxt)
+```
+
+The output shows a summary data frame containing two named entities extracted from document d2, identifying "Smith" as a person and "North_Carolina" as a geopolitical entity.
+
+### Deliverable 22: Extract the Extended Entity Set
+
+I am passing the parsed text data into the entity_extract function with the argument type = "all" to retrieve both individual named entities and consolidated noun phrases simultaneously in a single, comprehensive table.
+
+```{r}
+#| label: extract-extended-entities
+entity_extract(parsedtxt, type = "all")
+```
+
+The output shows a three-row summary data frame that displays all extracted named entities from document d2, expanding the dataset to include temporal categories alongside people and locations. The same "Smith" person entity and "North_Carolina" geopolitical entity returned. Row 2 reveals that the phrase "two_years" was captured and classified as a DATE, demonstrating how the type = "all" argument surfaces non-traditional named entities.
+
+### Deliverable 23: Consolidate Named Entities
+
+I am using the entity_consolidate() function followed by a tail() check to merge multi-word named entities into single, unified tokens, then viewing the final six rows of the modified dataset to verify.
+
+```{r}
+#| label: consolidate-multiword-entities
+entity_consolidate(parsedtxt) %>%
+  tail()
+```
+
+The output shows the final six rows of the consolidated data frame for document d2, where the tokens, parts of speech, and positions have been adjusted to reflect the merged entity structures. Multi-word named entities like "two years" and "North Carolina" have been collapsed into single underscored rows.
+
+### Deliverable 24: Extract Noun Phrases
+
+I am running the nounphrase_extract function to isolate and extract multi-word noun phrases from "parsedtxt". I am doing this to identify the primary subject compounds and object descriptions across my documents, which helps capture complete concepts like the earlier Lab example "Dutch publihsing group" instead of analyzing the words in isolation.
+
+```{r}
+#| label: extract-noun-phrases
+nounphrase_extract(parsedtxt)
+```
+
+The output shows a four-row summary data frame that maps out every extracted noun phrase along with its exact document and sentence location. As expected, things like "fast_natural_language_processing" are all together.
+
+I am next consolidating this with nounphrase_consolidate(), merging compound noun phrases directly into the main text stream as unified tokens.
+
+```{r}
+#| label: consolidate-noun-phrases
+nounphrase_consolidate(parsedtxt)
+```
+
+The output shows a complete twelve-row data frame where all complex noun structures from both documents have been collapsed into single underscored lines and reclassified with a uniform nounphrase part-of-speech tag. This consolidation is visible in row 5 for document d1 and rows 7, 9, and 11 for document d2, which reduces the total size of each text block to exactly six structured tokens sitting alongside native, unaltered words like spent and in.
+
+### Deliverable 25: Extract Entities Without Parsing the Entire Text
+
+I am now trying to extract entities without parsing the whole text. I am doing this to build a clean index of entities that shows their classification types, exact length, and structural positions within the original documents.
+
+```{r}
+#| label: entity-extraction-without-parsing
+spacy_extract_entity(txt)
+```
+
+The output shows a three-row summary data frame that explicitly isolates the person, date, and geopolitical entities found in document d2 alongside their token tracking coordinates. 
+
+I am extracting noun phrases without parsing. I am doing this to isolate complete nominal concepts and identify the exact "head word" or root noun driving each phrase, which helps distinguish the main subject from its surrounding descriptors.
+
+```{r}
+#| label: extract-nounphrases-without-parsing
+spacy_extract_nounphrases(txt)
+```
+
+The output shows a four-row summary data frame that maps each extracted noun phrase to its root document alongside its exact token length and root word metadata.
+
+I am them looking at details of syntactic dependencies.
+
+```{r}
+#| label: extract-dependencies
+spacy_parse(txt, dependency = TRUE, lemma = FALSE, pos = FALSE)
+```
+
+The output shows an eighteen-row parsed data frame that details the dependency relations, head-word connections, and named entity flags for every individual token across both documents. The head_token_id column indicating which word a token structurally belongs to and the dep_rel  column tags the exact grammatical role. A specific value in the output is the dep_rel value of ROOT assigned to the verb spent in row 12, which serves as the structural anchor for the entire sentence in document d2. This assignment was fully expected because "spent" functions as the primary, independent finite verb that drives the action of the clause, meaning all other words in that sentence ultimately branch out from it.
+
+### Deliverable 26: Extract Additional Attributes
+
+I am extracting the additional attributes like_num and like_email. This runs a pattern match for numeric terms and email syntax structures within the token stream. 
+
+```{r}
+#| label: extract-additional-attributes
+spacy_parse("I have six email addresses, including me@mymail.com.",
+additional_attributes = c("like_num", "like_email"),
+lemma = FALSE, pos = FALSE, entity = FALSE)
+```
+
+A specific value in the output is the TRUE flag generated under the like_email column for the token "me@mymail.com" in row 8, while all other rows return a value of FALSE. This matched my expectations given the standard structure of an electronic mail routing string. The parser produced these specific values running each isolated text chunk through built-in, rule-based regular expressions and tables. "six" was the only one flagged as like_num. I agree with this. The only other thing I could consider maybe being flagged as like_num is "I", given it could be read as the Roman numeral for 1.
+
+### Deliverable 27: Using spacyr Output in quanteda
+
+I am using the quanteda package to query the core quantitative properties of the parsed text object, specifically retrieving its document identifiers, total token counts, and unique token types.
+
+```{r}
+#| label: spacy-output-into-quanteda
+library(quanteda, warn.conflicts = FALSE, quietly = TRUE)
+# the names of the documents
+docnames(parsedtxt)
+
+# the number of tokens in the documents
+ntoken(parsedtxt)
+
+# the number of types of tokens
+ntype(parsedtxt)
+```
+
+The output shows the structural summary of the corpus metadata, confirming that it contains exactly two documents ("d1" and "d2") which are perfectly identical in their surface dimensions (9).
+
+### Deliverable 28: Convert spacyr Tokens
+
+I am converting the spacyr parsed object into a native quanteda tokens object using the as.tokens() function. 
+
+```{r}
+#| label: using-spacyr-tokens
+parsedtxt <- spacy_parse(txt, pos = TRUE, tag = TRUE)
+as.tokens(parsedtxt)
+```
+
+The output shows a summary of a quanteda tokens object containing two documents, displaying the explicit character vectors for both d1 and d2. As expected, "Mr." is included as a single, standalone token in row 1 of document d2, which preserves the abbreviation period instead of breaking it apart. 
+
+I am using the tokens_select() function with a glob pattern to isolate and filter out only the nouns from a parsed text string.
+
+```{r}
+#| label: selecting-nouns
+spacy_parse("The cat in the hat ate green eggs and ham.", pos = TRUE) %>%
+  as.tokens(include_pos = "pos") %>%
+  tokens_select(pattern = c("*/NOUN"))
+```
+
+The output is words that were tagged as nouns (with the /NOUN tag). Cat, hat, eggs, and ham are all the nouns in the sentence, so this matches expectations.
+
+I am then trying converting directly the spaCy-based tokens.
+
+```{r}
+#| label: convert-spacy-tokens
+spacy_tokenize(txt) %>%
+  as.tokens()
+```
+
+The output shows a quanteda tokens object consisting of two documents, displaying the complete sequential word lists for d1 and d2, with the ending punctuation "." isolated.
+
+I am now trying this with sentences, using an example sentence assigned to "txt2".
+
+```{r}
+#| label: convert-spacy-sentences
+txt2 <- "A Ph.D. in Washington D.C. Mr. Smith went to Washington."
+spacy_tokenize(txt2, what = "sentence") %>%
+  as.tokens()
+```
+
+The entire string "A Ph.D. in Washington D.C. Mr. Smith went to Washington."  was printed under a single token index, meaning no sentence breaks were inserted. While the model correctly ignored the internal abbreviation periods in "Ph.D.", "D.C.", and "Mr.", its extreme caution caused it to ignore the terminal period after "D.C.", falsely merging two distinct sentences into one.
+
+I am also trying this with entity recognition, setting entity = TRUE and using entity_consolodate().
+
+```{r}
+#| label: consolidate-entities-tokens
+spacy_parse(txt, entity = TRUE) %>%
+  entity_consolidate() %>%
+  as.tokens() %>%
+  head(1)
+```
+
+Having used head(1), the output shows the tokens object representing the d1. It identified each individual word and the punctuation "." as its own, which matches the expectation and standard parsing.
+
+### Deliverable 29: Using spacyr with tidytext
+
+I am using "parsedtxt" and the tidytext package to unnest the parsed text tokens into a tidy format and executing an anti-join against the stop_words lexicon. I am doing this to filter out common stop words like "is", "at", "in", and "the", which lets me clean the corpus and isolate the primary, content-carrying words across the text for downstream analysis.
+
+```{r}
+#| label: using-spacy-with-tidytext
+library(tidytext)
+unnest_tokens(parsedtxt, word, token) %>%
+  dplyr::anti_join(stop_words, by = "word")
+```
+
+The output shows a nine-row data frame containing only the filtered vocabulary from both documents after all stop words and punctuation marks have been removed. The results make sense, for example "fast" was correctly labeled "ADJ", "language" as "NOUN", "Smith" as "PROPN", and so on.
+
+### Deliverable 30: POS Filtering with dplyr
+
+I am parsing a sample sentence with spacy_parse(), unnesting it with unnest_tokens(), and applying a dplyr::filter() statement to isolate nouns. This will allow for a more streamlined review of objects and actors (NOUN).
+
+```{r}
+#| label: pos-filtering-with-dplyr
+spacy_parse("The cat in the hat ate green eggs and ham.", pos = TRUE) %>%
+  unnest_tokens(word, token) %>%
+  dplyr::filter(pos == "NOUN")
+```
+
+The output shows a three-row data frame displaying only the words from the sentence that were officially tagged as nouns by the parsing engine, and it is accurate. Cat, hat, eggs, and ham are all the nouns in the sample sentence.
+
+### Deliverable 31: Run spaCy on the Clinton Emails and Compare with openNLP
+
+Having completed practice with sample texts, I am now turning back to the Clinton Emails dataset. By running spaCy on the same dataset we ran openNLP, I will be able to compare the two systems on the same corpus. I then use head() to examine the first 20 rows for review and verification.
+
+```{r}
+#| label: spacy-on-clinton
+# take the first ten cleaned emails and convert them to plain character
+clinton_text <- sapply(allEmails[1:10], as.character)
+names(clinton_text) <- names(allEmails)[1:10]
+spacy_ents <- spacy_extract_entity(clinton_text)
+head(spacy_ents, 20)
+```
+
+The output shows a twenty-row data frame summarizing each doc (with doc IDs), the text strings, entity types, starting positions, and token lengths. These all look correct, with doc_ID being in a typical document label format (C05758905), the text labeled by entity type, such as "Monday, July" being "DATE", "Lona" and "Sullivan" being "PERSON", and "Panama" being "GPE". 
+
+I am now comparing the people found by spaCy and openNLP. I am specifically looking at the following: 1. The count of how many people they find, using length(), 2. the people that were found by both models, using intersect(), 3. the people found only by openNLP and only by spaCy, using setdiff().
+
+```{r}
+#| label: compare-ner-systems
+onlp_people <- subset(POSdf, doc_id <= 10 & grepl("person", features))$text
+onlp_people <- sort(unique(trimws(as.character(onlp_people))))
+spacy_people <- sort(unique(spacy_ents$text[spacy_ents$ent_type == "PERSON"]))
+
+#Count
+cat("openNLP persons:", length(onlp_people), "\n")
+#openNLP persons: 31 
+cat("spaCy persons: ", length(spacy_people), "\n\n")
+#spaCy persons:  49 
+
+#Found by both
+cat("Found by both:\n"); print(intersect(onlp_people, spacy_people))
+
+#Found only by openNLP
+cat("\nOnly openNLP:\n"); print(setdiff(onlp_people, spacy_people))
+
+#Found only by spaCy
+cat("\nOnly spaCy:\n"); print(setdiff(spacy_people, onlp_people))
+
+```
+
+First, spaCy found 49 people, while openNLP found 31. [reflect on this]. 21 names were found by both, like "Bonnie Jenkins" and "Jack". Some things are worth flagging when we try to understand the results and how each system counts. For example, "Jacob Sent" and "Jacob  Sent" were found by both, and counted separately-- there is an extra space in one, but realistically they are the same person (although "Sent" should not be included, as that is email metadata and not a last name). This is further complicated by "Jacob J", and "Jacob J Cc: Mills" also being counted as seperated people, despite plausibly being the same people as the "Jacob Sent"s. And "Jacob J Cc: Mills" includes email metadata. 
+
+There were 11 only found by openNLP and 27 only found by spaCy. This aside, I would still report the spaCy list because it identified more distinct, correctly extracted people overall. It still had some issues, like including "Subject" and "<", but it seems there's at least a higher likelihood of not exlcuding genuine names-- openNLP risks missing more.
+
+Only openNLP:
+1. Alex Alex Pascal National: Name mixed with other text; spaCy extracted a longer version ending in “Security Council.”
+2. Alexander: Name missed by spaCy as a standalone entity, could be Alex Pascal or spaCy's "Alexander J".
+3. Aug: Likely an abbreviation for August, not a person.
+4. Hardy: Possibly a real surname missed by spaCy.
+5. Jacob Cc: Jacob, incorrectly combined with the CC email header. Likely the same as spaCy's "Jacob", "Jacob J <", "Jacob Cc", "Jacob Sent", "Jacob. Sent". 
+6. Lona J <: Incorrectly included character, spaCy extracted “Lona” separately.
+7. Mills: Likely surname, included also in "Jacob J Cc: Mills"
+8. Patrick F To: Name incorrectly combined with the "To" email header.
+9. Richard R Cc: Name incorrectly combined with the CC email header.
+10. Ron Kirk: Real name, correct version of what both systems found ("Ron Kirk Insofar" and "Ron Kirk FYI"). SpaCy extracted “Ron Kirk Raised” instead.
+
+Only spaCy:
+1. Alex Alex Pascal National Security Council: Name combined with an organization name; openNLP found "Alex Alex Pascal National".
+2. Alexander J. Sent: Name combined with the word “Sent”; openNLP extracted “Alexander” separately.
+3. Cheryl: First name missed by openNLP.
+4. Cheryl D: Name, likely same as "Cheryl" and "Cheryl D", missed by openNLP.
+5. Cheryl D Subject: Name combined with the email-header “Subject”, likely the same as "Cheryl".
+6. Crowley: Name, missed by openNLP.
+7. FM Steinmeier: Name with "FM", maybe title, initial, or other designation, missed by openNLP.
+8. Huma: Name missed by openNLP.
+9. Huma Abedin Re: Name, same as "Huma", with "Re" email header attached; missed by openNLP.
+10. Jacob: First name, but it may refer to the same person identified as “Jacob J” by both systems.
+11. Jacon J <: Name, variations recorded by both, but with "<".
+12. Jacob J Cc: Name, variations recorded by both, but with "Cc" email header.
+13. Jacob J Sent: Name combined with “Sent”; both systems identified “Jacob J” in another extraction; variations recorded.
+14. Jacobi Sent: Name combined with “Sent”; may be separate name from Jacob, may be typo.
+15. Kennedy: Name missed by openNLP.
+16. Lona: Name caught by openNlP incorrectly as "Lona J <".
+17. Merkel: Name not caught by openNLP.
+18. Nora F: Name not caught by openNLP.
+19. Pascal: Name not caught by openNLP.
+20. Patrick F: Name incorrectly caught by openNLP as "Patrick F to"
+21. Pera: Name not caught by openNLP.
+22. Richard R Cc: Toiv: Name with incorrectly caught email metadata, caught incorrectly by openNLP as "Richard R Cc".
+23. "Ron Kirk Raised": Name with incorrect "Raised", caught in variations by both systems, correctly caught by openNLP as "Ron Kirk".
+24. Salazar: Name not caught by openNLP.
+25. Steinmeier: Name not caught by openNLP, also incorrectly caught with "FM".
+26. Verma: Name not caught by openNLP.
+27. "w Kirk": Kirk is a name, but "w" is likely incorrect; both versions caught variations of "Ron Kirk".
+
+The nrc, afinn, and bing dictionaries reached completely opposite conclusions on sentiment analysis scores. The vector math algorithm returned a completely wrong answer for a standard linguistic analogy while generating a highly logical-sounding mathematical justification, showing that embedding spaces operate on word-co-occurrence patterns rather than contextual and genuine semantic logic. Both openNLP and spaCy struggled to handle the messy, broken syntax of raw email headers and boilerplate metadata. All three of these results demonstrate that automated natural language processing tools are ultimately reliant on pre-trained statistical shortcuts and flat rules that frequently crash when hitting the inconsistent, context-dependent nuances of human language. 
+
+### Deliverable 31b: Generate and Verify an Entity Claim
+
+**Specify.** From Deliverable 13, I expect "Lona J <" is not a person, as it incorrectly includes "<". I think the name should be "Lona J", or even just "Lona" as a first name. I am unsure what ChatGPT could say to convince me a real person's name includes "<". It would be more likely to be convincing with an entry like "Ron Kirk  Insofar" and trying to show "Insofar" as an uncommon name or spelling (although it is likely just the regular word "insofar (as)").
+
+**Generate.**
+Prompt to ChatGPT and response: 
+
+```{r}
+#| label: genai-entity-generated
+# Paste the prompt you used and the answer your GenAI tool gave you here,
+# as a comment, along with any code it suggested.
+
+#Prompt: I am working with the Clinton email dataset in R. Look at the text of the very first email in the collection (emails[[1]]). Identify every person mentioned in this document and provide a list of their names.
+
+#Response: 
+#The first email in the Clinton email dataset appears to mention the following people:
+#1. Hillary Rodham Clinton — identified as “H” in the email.
+#2. Lona J. Valmoro — Clinton’s special assistant.
+#3. Huma Abedin — included in the original message’s CC line.
+#4. Ken Salazar — referenced as “Secretary Salazar,” whose office called to request a meeting.
+```
+
+**Verify.**
+
+```{r}
+#| label: verify-entity-claim
+# Replace "CANDIDATE" with the name your GenAI tool claimed is a person.
+# Replace "CANDIDATE" with the name your GenAI tool claimed is a person.
+candidate <- "Lona J. Valmoro"
+
+cat("openNLP calls it a person: ", candidate %in% onlp_people, "\n")
+cat("spaCy calls it a person: ", candidate %in% spacy_people, "\n")
+
+#Both return FALSE
+
+# and look at where it actually occurs in the text
+subset(POSdf, grepl(candidate, POSdf$text, fixed = TRUE))[1:5, c("doc_id", "type", "text")]
+
+#[1:5, c("doc_id", "type", "text")]
+#     doc_id type text
+#NA       NA <NA> <NA>
+#NA.1     NA <NA> <NA>
+#NA.2     NA <NA> <NA>
+#NA.3     NA <NA> <NA>
+#NA.4     NA <NA> <NA>
+```
+
+**What I found:**
+The GenAI did not hedge, presenting a final list. It did correct the "Lona J <" that was found in Deliverable 13 to "Lona J. Valmoro". I did not mention systems in the prompt, so it did not mention NER systems or that they disagree. The verification showed that neither NER found the name, and the code did not work because of ChatGPT filling in gaps. Based on its contextual knowledge, it saw the "Lona J" and filled in context to be "Lona J. Valmoro" -- but the full name in that formation was not actually in the sample text. It did not depend on anything that cleaning had already deleted. For a reader to believe my list of names, I would need to first independently verify any results and then show tht, and clearly  explain my identification method and the evidence for each name.
+
+### Deliverable 32: Finalize the spaCy Connection
+
+I am executing the termination command to close out the background NLP environment and free up system memory now that the tasks using the spaCy object are complete. I can bring it back again with the spacy_initialize() function as needed.
+
+```{r}
+#| label: detach-spacy
+spacy_finalize()
+```
+
+The resulting output is a clean termination confirmation in the console indicating that the background spaCy instance has successfully shut down, which returned my workspace memory allocation back to its baseline system state.
+
+## Part 4: Conducting NLP Analysis in Python
+
+### Deliverable 33: Import the nltk Package
+
+I am going to conduct NLP analysis in Python, so I need to first import the nltk package.
+
+```{python}
+#| label: import-nltk
+
+import nltk
+print("nltk version:", nltk.__version__)
+```
+
+The output is: nltk version: 3.10.3, which confirms it is downloaded and shows the current version.
+
+### Deliverable 34: Load the State of the Union Data
+
+I am loading in the State of the Union data "state_union" from the nltk corpus, printing specifically the address I want to look at, GW Bush's 2006 address.
+
+```{python}
+#| label: import-sotu-data
+from nltk.corpus import state_union
+sample_text = state_union.raw("2006-GWBush.txt")
+print(sample_text[:1500])
+```
+
+As specified in the code, the output only printed the first 1500 characters. The output shows the title (PRESIDENT GEORGE W. BUSH'S ADDRESS BEFORE A JOINT SESSION OF THE CONGRESS ON THE STATE OF THE UNION), date (January 31, 2006), and the trascript in text blocks. It includes "THE PRESIDENT:" to identify the speaker, and things like (Applause.), which is standard for speech transcripts like this.
+
+### Deliverable 35: Tokenize the Text
+
+I am tokenize the sample_text to be able to perform POS tagging and NER. I am using sent_tokenize() to split into sentences, and then word_tokenize() to split those into words.
+
+```{python}
+#| label: tokenize-sotu-data
+from nltk.tokenize import sent_tokenize, word_tokenize
+sentences = sent_tokenize(sample_text)
+tokenized_sentences = [word_tokenize(sentence) for sentence in sentences]
+print("sentences:", len(sentences))
+```
+
+With print() and len(), I can see that it counted 341 sentences, which matches my expectation for speeches like a state of the union address.
+
+I then use print() to see the tokenized words of the very first sentence inside the corpus.
+
+```{python}
+print("first sentence tokens:", tokenized_sentences[0])
+```
+
+The output shows a single, comma-separated character vector containing thirty individual string tokens extracted sequentially from the opening line of President Bush's 2006 State of the Union address.
+
+### Deliverable 36: Perform POS Tagging
+
+I am applying NLTK's POS tagger across the tokenized sentence collection, followed by printing to inspect the grammatical classifications of the very first sentence.
+
+```{python}
+#| label: pos-tagging-in-nltk
+pos_tagged = [nltk.pos_tag(sentence) for sentence in tokenized_sentences]
+print(pos_tagged[0])
+```
+
+The output shows each raw string token paired with its corresponding Penn Treebank grammatical label. While some make sense, like "George" with "NNP" (Proper Noun) and punctuation as punctuation, many do not. Most of these words were capitalized (like "PRESIDENT", "ON", "THE", and "Thank"), which registered as proper nouns, although they obviously are not.
+
+### Deliverable 37: Perform NER
+
+I am executing a Python loop that runs NLTK's ne_chunk() function over the part-of-speech tagged sentences to classify named entities, extracting real-world people, organizations, and locations into a structured format.
+
+```{python}
+#| label: perform-ner-on-sotu
+named_entities = []
+for tagged_sentence in pos_tagged:
+    chunked_sentence = nltk.ne_chunk(tagged_sentence, binary=False)
+    for chunk in chunked_sentence:
+        if hasattr(chunk, 'label'):
+            entity_text = " ".join(token for token, pos in chunk)
+            named_entities.append((chunk.label(), entity_text))
+
+print("entities found:", len(named_entities))
+```
+
+The output is: entities found: 324, which shows that it found 324 people, places, and organizations across the text.
+
+I them print the first 15 extractions.
+
+```{python}
+for label, text in named_entities[:15]:
+    print(f" {label}: {text}")
+```
+
+The output partially correctly named entities, such as "Cheney" as "PERSON", "America" as "GPE", and "Congress" as "ORGANIZATION". However, others were wrong. For example, "Coretta Scott King" should be a person, not organization. Additionally, things like "THE" should not be an organization.
+
+### Deliverable 38: Visualize the Results
+
+I am now visualizing the results with matplotlib, making a frequency distribution of the POS tags to plot the 30 most common POS tagged words in Bush's speech.
+
+```{python}
+#| label: visualize-pos-tags
+from nltk import FreqDist
+import matplotlib.pyplot as plt
+
+pos_tags = [tag for sentence in pos_tagged for _, tag in sentence]
+pos_freq = FreqDist(pos_tags)
+
+plt.figure(figsize=(12, 6))
+pos_freq.plot(30, cumulative=False, title="POS tag frequency, 2006 State of the Union")
+```
+
+Viewing:
+```{python}
+plt.tight_layout()
+plt.show()
+```
+
+The figure shows NNP as by far the most common tag, which makes sense given how the POS tags were applied, but is inaccurate in reality-- referring back to my previous answer, many things were falsely tagged as "NNP" when they should not have.
+
+I am now visualizing the NER results, looking at the frequency of entity type.
+
+```{python}
+#| label: visualize-ner-results
+from collections import Counter
+
+entity_types = Counter(label for label, _ in named_entities)
+
+plt.figure(figsize=(10, 6))
+plt.bar(list(entity_types.keys()), list(entity_types.values()))
+plt.title("Named entity types, 2006 State of the Union")
+plt.xlabel("Entity type")
+plt.ylabel("Count")
+plt.xticks(rotation=45, ha="right")
+```
+
+Viewing:
+```{python}
+plt.tight_layout()
+plt.show()
+```
+
+The figure shows GPE being the most common entity type, followed closely by organization, and then person at a distant third. GPE being the highest makes sense, given this is a political speech and explciitly a state of the union address, so references to things like "America" would be frequent. Organizations also generally makes sense, but it feels a bit high-- a feeling reinforced by the earlier findings that many things were incorrectly labelled as organizations. 
+
+The POS distribution is a high-frequency line chart dominated by thousands of ordinary nouns, prepositions, and determiners, and the entity distribution is a smaller bar chart tracking a sparse collection of high-level named entities. The first chart is better for tracking structural writing style, grammar patterns, and document complexity, and the second for capturing the core topics, key actors, and geographic settings of the speech, though verification and manual auditing is necessary regardless.
+
+## Part 5: Exploring with GenAI and Verifying with Code
+
+For each exercise, record the prompt, the model and version, the date, and the output.
+
+### Exercise 1: Ask for an Entity Extraction Approach
+
+-   **Entity type I want to extract from my own corpus:** I want to extract people, organization (ministry/committee), events (summits, meetings), and agreements (agreements, treaties)
+-   **Prompt:** I am working on a text-mining project in R analyzing official Japan-South Korea diplomatic documents from 2015-2025 (https://www.mofa.go.jp/region/asia-paci/korea/archives.html). I need to extract four specific types of entities from the text:
+1. Person
+2. Ministry or committee
+3. Event
+4. Ruling or agreement
+
+I plan to use R and restrict this entity extraction only to sentences that contain specific historical-issue terms from a pre-defined dictionary. Recommend a practical, step-by-step programming approach or pipeline in R (using packages like spacyr, quanteda, or tidytext) to achieve this. 
+-   **Model and version:** ChatGPT GPT-5.6 Luna
+-   **Date:** 2026-10-21
+
+Output: For this project, I recommend a dictionary-filtered, sentence-level named-entity extraction pipeline in R. The key is to identify sentences that mention historical issues first, then extract the four entity types only from those sentences.
+
+```{r}
+#| label: genai-ner-approach
+#| eval: FALSE
+# Paste any code your GenAI tool gave you here.
+library(dplyr)
+library(tidyr)
+library(stringr)
+library(purrr)
+library(quanteda)
+library(spacyr)
+library(readr)
+
+# Example structure:
+# documents:
+# document_id | title | year | url | text
+
+stopifnot(
+  all(c("document_id", "text") %in% names(documents))
+)
+
+historical_terms <- c(
+  "comfort women",
+  "comfort women issue",
+  "forced labor",
+  "forced labour",
+  "colonial rule",
+  "colonial period",
+  "historical issues",
+  "history issue",
+  "history problem",
+  "1965 agreement",
+  "Agreement on the Settlement of Problems",
+  "Cultural Properties and Claims"
+)
+
+# Give each document a stable identifier
+doc_texts <- setNames(
+  as.character(documents$text),
+  as.character(documents$document_id)
+)
+
+# Split each document into sentence-level units
+sentence_tokens <- quanteda::tokens(
+  doc_texts,
+  what = "sentence"
+)
+
+sentence_list <- as.list(sentence_tokens)
+
+sentences <- tibble(
+  document_id = rep(
+    names(sentence_list),
+    lengths(sentence_list)
+  ),
+  sentence = unlist(
+    sentence_list,
+    use.names = FALSE
+  )
+) %>%
+  mutate(sentence_id = row_number()) %>%
+  select(document_id, sentence_id, sentence)
+
+historical_pattern <- paste0(
+  "\\b(",
+  paste(
+    stringr::str_escape(historical_terms),
+    collapse = "|"
+  ),
+  ")\\b"
+)
+
+historical_sentences <- sentences %>%
+  filter(
+    str_detect(
+      sentence,
+      regex(historical_pattern, ignore_case = TRUE)
+    )
+  )
+
+# Inspect the filtered sentences
+historical_sentences %>%
+  select(document_id, sentence_id, sentence) %>%
+  print(n = 20)
+
+# Initialize spaCy once for the session.
+# Install/configure spaCy and the relevant language model first.
+spacy_initialize(model = "en_core_web_sm")
+
+# Assign each retained sentence its own ID
+ner_input <- setNames(
+  historical_sentences$sentence,
+  as.character(historical_sentences$sentence_id)
+)
+
+parsed <- spacy_parse(
+  ner_input,
+  entity = TRUE,
+  lemma = FALSE
+)
+
+# Extract named entities into a data frame
+entities <- entity_extract(parsed)
+
+# Inspect available labels and extracted mentions
+entities %>%
+  count(entity_type, sort = TRUE)
+
+entities %>%
+  print(n = 30)
+
+names(entities)
+
+# For the usual spacyr entity_extract() output:
+entity_mentions <- entities %>%
+  mutate(
+    sentence_id = as.integer(doc_id),
+    entity = str_replace_all(entity, "_", " ")
+  ) %>%
+  left_join(
+    historical_sentences %>%
+      select(sentence_id, document_id, sentence),
+    by = "sentence_id"
+  ) %>%
+  select(
+    document_id,
+    sentence_id,
+    sentence,
+    entity,
+    entity_type
+  )
+
+entity_mentions %>%
+  print(n = 30)
+
+institution_terms <- c(
+  "Ministry of Foreign Affairs",
+  "Ministry of Justice",
+  "Ministry of Education",
+  "Joint Committee",
+  "Consultative Committee",
+  "Expert Committee",
+  "Task Force"
+)
+
+institution_pattern <- paste0(
+  "\\b(",
+  paste(
+    str_escape(institution_terms),
+    collapse = "|"
+  ),
+  ")\\b"
+)
+
+entity_mentions <- entity_mentions %>%
+  mutate(
+    entity_category = case_when(
+      entity_type == "PERSON" ~ "Person",
+
+      entity_type == "ORG" &
+        str_detect(
+          entity,
+          regex(institution_pattern, ignore_case = TRUE)
+        ) ~ "Ministry or committee",
+
+      TRUE ~ NA_character_
+    )
+  )
+
+event_terms <- c(
+  "Japan-ROK Summit Meeting",
+  "Japan-ROK Foreign Ministers' Meeting",
+  "joint press conference"
+)
+
+ruling_agreement_terms <- c(
+  "Agreement on Basic Relations",
+  "Claims Agreement",
+  "Supreme Court ruling"
+)
+
+make_pattern <- function(terms) {
+  paste0(
+    "\\b(",
+    paste(str_escape(terms), collapse = "|"),
+    ")\\b"
+  )
+}
+
+event_pattern <- make_pattern(event_terms)
+ruling_pattern <- make_pattern(ruling_agreement_terms)
+
+rule_matches <- historical_sentences %>%
+  mutate(
+    event_match = str_extract(
+      sentence,
+      regex(event_pattern, ignore_case = TRUE)
+    ),
+    ruling_agreement_match = str_extract(
+      sentence,
+      regex(ruling_pattern, ignore_case = TRUE)
+    )
+  ) %>%
+  pivot_longer(
+    cols = c(event_match, ruling_agreement_match),
+    names_to = "match_type",
+    values_to = "entity"
+  ) %>%
+  filter(!is.na(entity)) %>%
+  mutate(
+    entity_category = recode(
+      match_type,
+      event_match = "Event",
+      ruling_agreement_match = "Ruling or agreement"
+    )
+  )
+
+
+# Keep the two sources in a common format
+ner_results <- entity_mentions %>%
+  filter(!is.na(entity_category)) %>%
+  select(
+    document_id,
+    sentence_id,
+    sentence,
+    entity,
+    entity_category
+  )
+
+rule_results <- rule_matches %>%
+  select(
+    document_id,
+    sentence_id,
+    sentence,
+    entity,
+    entity_category
+  )
+
+all_entities <- bind_rows(
+  ner_results,
+  rule_results
+) %>%
+  mutate(
+    entity = str_squish(entity)
+  ) %>%
+  filter(entity != "") %>%
+  distinct(
+    document_id,
+    sentence_id,
+    entity,
+    entity_category,
+    .keep_all = TRUE
+  )
+
+# Inspect counts by category
+all_entities %>%
+  count(entity_category, sort = TRUE)
+
+# Save results
+readr::write_csv(
+  all_entities,
+  "historical_issue_entities_2015_2025.csv"
+)
+```
+
+**Interrogating it:**
+
+It identified spaCy's standard PERSON and ORG labels and explained that organizations include more than ministries and committees. However, it should have explicitly listed the standard entity labels available in the selected pretrained model, en_core_web_sm, and distinguished those labels from my four research categories. It partially explained that events and rulings or agreements need custom rules, but should have made clearer that the pretrained model might not recognize them at all It described using a pretrained model with custom rules but did not adequately explain that training my own model requires manually labeled examples. My Lab 5 dictionary is more defensible for identifying my predefined concept because it explicitly specifies the terms that count as evidence of historical memory and its related categories. I would need to show the operational definition, my term selection, limitations and validations.
+ 
+### Exercise 2: The Entity That Is Not an Entity
+
+-   **The three items from Deliverable 13:** Three entries I believe are wrong are: 1. "Jacob" should be a name, not a place; 2. "WH Eric Crosby" should be separate-- with "WH" referring to "White House" which should be an organization and "Eric Crosby" which should be a name; 3. "Lona J <" should not have < in it.
+-   **Prompt:** I am working with the Clinton email dataset in Adding annotators for entity type, it returned some results I believe are false positives. Three entries I believe are wrong are: 1. "Jacob" should be a name, not a place; 2. "WH Eric Crosby" should be separate-- with "WH" referring to "White House" which should be an organization and "Eric Crosby" which should be a name; 3. "Lona J <" should not have < in it. Evaluate each.
+-   **Model and version:** ChatGPT GPT-5.6 Luna
+-   **Date:** 2026-10-21
+-   **What it said:** All three are plausible false positives or extraction errors, but they involve different problems: incorrect entity classification, failure to split multiple entities, and an incorrectly extracted text span.
+Evaluation of the three entries
+Extracted entry	Evaluation	Correct treatment
+1. Jacob classified as a place	Likely a classification error, assuming the email uses Jacob as a person's name.	Jacob → Person
+2. WH Eric Crosby treated as one entity	Likely a span-boundary and entity-segmentation error.	WH → Organization (White House); Eric Crosby → Person
+3. Lona J <	Likely an entity-boundary error. The < is a stray character, not part of the name.	Lona J → Person, provided the email context confirms this is a person's name.
+
+What these errors tell you
+- Jacob: The model may have confused a person's name with a location. Check the original email to confirm the context.
+- WH Eric Crosby: The model failed to separate two entities with different types. This is a span-boundary error as well as a classification issue.
+- Lona J <: The model extracted an incorrect text span. Entity boundaries should exclude punctuation that does not belong to the name.
+These are consistent with known NER limitations: models predict entity labels and text spans, and both can be incorrect.
+
+**Checked against my data:** For each, the GenAI agreed each were errors and explained what likely happened to produced such errors.
+
+**The question that matters:** In my project plan, a sample of sentences is drawn for an LLM to code into historical-issue categories. If the LLM encounters a sentence with an ambiguous phrase—such as a Japanese diplomatic term like "former requisitioned workers"—it might hallucinate a highly coherent, fluid argument explaining that the phrase indicates an "official government apology," when it was actually used in the document to reject further legal compensation. Additionally, I plan to use a keyword-in-context window to link historical issues to trust language ("friendly", "future-oriented"). A parser might smoothly explain that an agreement and a trust word are tightly connected because they appear in the same paragraph, and not take into account the context, such as culturally-contextual implications of breakdown of trust.
+
+### Exercise 3: Reflection
+
+The common failure mode across all three labs is the illusion of algorithmic authority—the tendency for text-mining tools to deliver clean, mathematically precise, and highly structured data frames that look incredibly convincing on paper but are textually, contextually, or logically incorrect. The habit that would catch all three is continuous verification, validating at every step and against the raw data. 
+
+After conducting this lab, I do not think it is true that NER is more objective than sentiment analysis. While it is true that a string of characters is either physically in a document or it is not, an entity tagger is not simply checking an explicit dictionary list of names and, from my observation, resulted in more issues, false positives, and inconsitencies. 
+
+For one, removing numbers makes it difficult to identify complete dates and track timelines of events. Additionally, it makes it impossible to extract numbered legislation, case numbers, or other numerical identifiers that distinguish specific documents or events. A careful reader could discover errors by auditing the code's processing or inspecting the data. 
+
+For my final project, I am planning on using all four techniques. I will use dictionaries to track the baseline frequency of historical themes, NER to map the specific actors involved, LLM-assisted coding to evaluate categories of historical issues against dictionary results, and co-occurrence embeddings to measure the relational distance between historical memory and bilateral trust. To ensure transparency, I will provide the reader with details of my processing, including my exact keyword glossaries, the rules used, and the full text of my LLM prompts.
+
+# Before You Submit
+
+Confirming the following: 
+
+-   [X] Every deliverable has its own heading, and every heading appears in the table of contents.
+-   [X] Every chunk has a sentence before it saying what you are doing.
+-   [X] Every chunk has a sentence after it naming something specific in the output.
+-   [X] The canary chunks are still in place and still producing output.

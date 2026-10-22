@@ -1,0 +1,723 @@
+---
+title: "Lab 7: Natural Language Processing (NLP), Parts of Speech Tagging (POS), and Named Entity Recognition (NER)"
+author: "Your Name"
+date: today
+format:
+  html:
+    self-contained: true
+    code-overflow: wrap
+  pdf:
+    titlepage: true
+    toc: true
+    toc-depth: 3
+    code-block-wrap: true
+execute:
+  echo: true
+  warning: false
+  message: false
+editor: source
+---
+
+# Introduction
+
+Write a short paragraph introducing this lab. This is designed to help you remember to practice literate programming in both R and Python, as well as to practice prompting.
+
+## Setting Up Your Python Environment
+
+This lab uses both R and Python in one document. Quarto handles that automatically with the knitr engine and the reticulate package.
+
+**Do not add a `jupyter:` key to the YAML header above.** Doing so forces Quarto to run the whole document through a single Python kernel, and your R chunks are then never executed, with no error reported. You saw this in Lab 5.
+
+**Do not add a `python:` key under `execute:` either.** There is no such Quarto option.
+
+**Do not put a file path inside `use_condaenv()`.** It takes the name of a conda environment, not a path to an interpreter. `use_python()` is the function that takes a path.
+
+**We use one environment all semester: `itec724`.** If you made a separate `spacy_condaenv` previously, you do not need it. The pre-lab installs spaCy into `itec724`.
+
+```{r}
+#| label: setup-python-env
+Sys.setenv(KMP_DUPLICATE_LIB_OK = "TRUE")
+library(reticulate)
+use_condaenv("itec724", required = TRUE)
+```
+
+The `Sys.setenv()` line must stay on the first line of the first chunk. Two copies of the OpenMP runtime end up in one process when reticulate loads Python inside R, and without that setting the render can stop with `OMP: Error #15` before any of your code runs. The instructions explain what the setting does and what it costs.
+
+`use_condaenv()` only records which environment to use. It does not start Python.
+
+## Setting Up Your R System Environment
+
+```{r}
+#| label: setup-r-locale
+Sys.setlocale("LC_CTYPE", "en_US.UTF-8")
+Sys.setlocale("LC_COLLATE", "C")
+```
+
+## Checking That Your Document Actually Runs
+
+The chunk below must produce output. Read its result before you do anything else in this document.
+
+```{r}
+#| label: canary-r
+cat("R is executing.\n")
+cat("  R version:", R.version.string, "\n")
+cat("  Rendered: ", format(Sys.time(), "%Y-%m-%d %H:%M"), "\n")
+```
+
+**If it shows its code with nothing beneath it**, your R chunks are not being executed. The render will still finish and the PDF will still look complete, but none of your R results are real and nothing will say so. Stop and fix that before continuing. The usual cause is a `jupyter:` line in the YAML header.
+
+**The matching Python check is in Part 3, not here.** Starting Python this early loads a second set of numerical libraries into the R process while the Java-based openNLP annotators in Parts 1 and 2 are running, and it holds a spaCy process in memory for the whole of Parts 1 and 2 for no reason. Part 3 is where Python first enters this document, and that is deliberate. Do not move it earlier.
+
+## Load Your Libraries
+
+```{r}
+#| label: load-libraries
+library(NLP)
+library(openNLP)
+library(openNLPmodels.en)
+library(pbapply)
+library(stringr)
+library(doBy)
+library(tm)
+library(purrr)
+library(dplyr)
+library(magrittr)
+library(spacyr)
+```
+
+Call `NLP::annotate()` explicitly rather than a bare `annotate()`. Two packages export that name, and naming the one you mean removes the ambiguity.
+
+## Before You Start
+
+Four setup steps from the pre-lab must be done before anything here will run.
+
+1.  **The Python environment.** The `setup-python-env` chunk above must run first, and the check in Part 3 must show an interpreter inside `envs/itec724`.
+2.  **The R packages**, including `openNLPmodels.en` from the datacube repository, and a working Java runtime for rJava.
+3.  **spaCy and `en_core_web_sm`**, installed into `itec724`.
+4.  **The NLTK data**, downloaded in the Console.
+
+## Section 1: R Example
+
+Write a short paragraph introducing this section of the lab.
+
+```{r}
+#| label: r-example
+summary(cars)
+```
+
+## Section 2: Python Example
+
+Write a short paragraph introducing this section of the lab.
+
+**There is no Python chunk here, on purpose.** In this lab, Python does not start until Part 3. Your Python example is the `canary-python` chunk at the top of Part 3. Do not add a Python chunk above this line.
+
+## Section 3: Prompting Practice
+
+Write a short paragraph introducing this section of the lab.
+
+## How to Write Up Each Deliverable
+
+Every deliverable below needs three things, and a slot for each is already in place.
+
+1.  **A heading**, so the deliverable appears in your table of contents.
+2.  **One sentence before the chunk**, saying what you are about to do and why.
+3.  **One or two sentences after the chunk**, saying what the output actually shows. Name a specific value, and say whether it is what you expected.
+
+**One sentence before, one or two after. More than that is not better.**
+
+Replace the italic prompts with your own sentences. Do not leave them in place. "The code ran successfully" is a sentence you can write without reading anything, which is why it is worth no marks. See the worked example in the Pre-Lab section of `Lab7_Instructions.pdf`.
+
+Before you submit, render the document and read your own table of contents. Every deliverable should be there, in order. A gap in that list is a deliverable you skipped.
+
+# Your Work
+
+Continue here following the instructions and deliverables in `Lab7_Instructions.pdf`. The chunk labels are already filled in for you; add your code inside each chunk, and replace the italic prompts above and below it with your own sentences.
+
+## Part 1: Parts of Speech (POS) Tagging in openNLP
+
+### Deliverable 1: Get your working directory and paste below
+
+*What I am doing and why:*
+
+```{r}
+#| label: get-working-directory
+
+```
+
+*What the output shows:*
+
+### Deliverable 2: Create Some Sample Text
+
+*What I am doing and why:*
+
+```{r}
+#| label: create-sample-text
+
+```
+
+*What the output shows:*
+
+### Deliverable 3: Create Sentence and Word Token Annotations
+
+*What I am doing and why:*
+
+```{r}
+#| label: setup-annotators
+
+```
+
+*What the output shows:*
+
+### Deliverable 4: Extract Tokens and POS Pairs
+
+*What I am doing and why:*
+
+```{r}
+#| label: extract-pos-pairs
+
+```
+
+*What the output shows:*
+
+## Part 2: Applying Named Entity Recognition (NER) to the Clinton Email Dataset
+
+### Deliverable 5: Import and Organize the Clinton Email Dataset
+
+*What I am doing and why:*
+
+```{r}
+#| label: import-clinton-data
+
+```
+
+*What the output shows:*
+
+### Deliverable 6: Examine the Clinton Email Dataset
+
+*What I am doing and why:*
+
+```{r}
+#| label: examine-clinton-email
+
+```
+
+*What the output shows:*
+
+### Deliverable 7: Create a Custom Function to Clean the Emails
+
+*What I am doing and why:*
+
+```{r}
+#| label: create-email-cleaning-function
+
+```
+
+*What the output shows:*
+
+### Deliverable 8: Apply the Cleaning Function to the Clinton Email Dataset
+
+*What I am doing and why:*
+
+```{r}
+#| label: clean-one-email
+
+```
+
+```{r}
+#| label: clean-all-emails
+
+```
+
+*What the output shows:*
+
+### Deliverable 9: Create the Entity Annotators
+
+*What I am doing and why:*
+
+```{r}
+#| label: create-entity-annotators
+
+```
+
+*What the output shows:*
+
+### Deliverable 10: Annotate the Clinton Email Dataset Using a For Loop
+
+*What I am doing and why:*
+
+```{r}
+#| label: annotate-emails
+
+```
+
+*What the output shows:*
+
+### Deliverable 11: Extract Terms from the Clinton Email Dataset
+
+*What I am doing and why:*
+
+```{r}
+#| label: obtain-terms
+
+```
+
+*What the output shows:*
+
+### Deliverable 12: Subset the Clinton Email Dataset
+
+*What I am doing and why:*
+
+```{r}
+#| label: subset-data
+
+```
+
+*What the output shows:*
+
+### Deliverable 13: Reading the Entity Output Critically
+
+*What I am doing and why:*
+
+```{r}
+#| label: ner-on-subsets
+
+```
+
+*What the output shows:*
+
+### Deliverable 14: Annotate Entities with an openNLP Pipeline
+
+*What I am doing and why:*
+
+```{r}
+#| label: ner-pipeline
+
+```
+
+*What the output shows:*
+
+### Deliverable 15: Apply the Annotation Function
+
+*What I am doing and why:*
+
+```{r}
+#| label: apply-all-ner
+
+```
+
+```{r}
+#| label: inspect-all-ner
+
+```
+
+*What the output shows:*
+
+**Deliverable 13 asks you to find three false positives** in the openNLP person list. Record them here; you need them again in Part 3 and in Part 5.
+
+-   False positive 1, and what it actually is:
+-   False positive 2, and what it actually is:
+-   False positive 3, and what it actually is:
+
+## Part 3: Conducting NLP Analysis with spacyr
+
+**Python starts here.** Everything above this point was R. Run the two checks in Deliverable 16 first and read their output before going further.
+
+### Deliverable 16: Start Python and Initialize spaCy
+
+*What I am doing and why:*
+
+```{r}
+#| label: check-python-config
+
+```
+
+```{python}
+#| label: canary-python
+
+```
+
+```{r}
+#| label: initialize-spacy
+
+```
+
+*What the output shows:*
+
+### Deliverable 17: Parse Sample Text with spacyr
+
+*What I am doing and why:*
+
+```{r}
+#| label: sample-of-spacyr
+
+```
+
+*What the output shows:*
+
+### Deliverable 18: Review the Parsed Text
+
+*What I am doing and why:*
+
+```{r}
+#| label: parse-with-spacy
+
+```
+
+*What the output shows:*
+
+### Deliverable 19: Tokenize with spacyr
+
+*What I am doing and why:*
+
+```{r}
+#| label: tokenize-with-spacyr
+
+```
+
+*What the output shows:*
+
+### Deliverable 20: Tokenize Text into a Data Frame
+
+*What I am doing and why:*
+
+```{r}
+#| label: tokenize-into-a-dataframe
+
+```
+
+*What the output shows:*
+
+### Deliverable 21: Extract Named Entities From Parsed Text
+
+*What I am doing and why:*
+
+```{r}
+#| label: extract-entities-from-parsed-text
+
+```
+
+*What the output shows:*
+
+### Deliverable 22: Extract the Extended Entity Set
+
+*What I am doing and why:*
+
+```{r}
+#| label: extract-extended-entities
+
+```
+
+*What the output shows:*
+
+### Deliverable 23: Consolidate Named Entities
+
+*What I am doing and why:*
+
+```{r}
+#| label: consolidate-multiword-entities
+
+```
+
+*What the output shows:*
+
+### Deliverable 24: Extract Noun Phrases
+
+*What I am doing and why:*
+
+```{r}
+#| label: extract-noun-phrases
+
+```
+
+```{r}
+#| label: consolidate-noun-phrases
+
+```
+
+*What the output shows:*
+
+### Deliverable 25: Extract Entities Without Parsing the Entire Text
+
+*What I am doing and why:*
+
+```{r}
+#| label: entity-extraction-without-parsing
+
+```
+
+```{r}
+#| label: extract-nounphrases-without-parsing
+
+```
+
+```{r}
+#| label: extract-dependencies
+
+```
+
+*What the output shows:*
+
+### Deliverable 26: Extract Additional Attributes
+
+*What I am doing and why:*
+
+```{r}
+#| label: extract-additional-attributes
+
+```
+
+*What the output shows:*
+
+### Deliverable 27: Using spacyr Output in quanteda
+
+*What I am doing and why:*
+
+```{r}
+#| label: spacy-output-into-quanteda
+
+```
+
+*What the output shows:*
+
+### Deliverable 28: Convert spacyr Tokens
+
+*What I am doing and why:*
+
+```{r}
+#| label: using-spacyr-tokens
+
+```
+
+```{r}
+#| label: selecting-nouns
+
+```
+
+```{r}
+#| label: convert-spacy-tokens
+
+```
+
+```{r}
+#| label: convert-spacy-sentences
+
+```
+
+```{r}
+#| label: consolidate-entities-tokens
+
+```
+
+*What the output shows:*
+
+### Deliverable 29: Using spacyr with tidytext
+
+*What I am doing and why:*
+
+```{r}
+#| label: using-spacy-with-tidytext
+
+```
+
+*What the output shows:*
+
+### Deliverable 30: POS Filtering with dplyr
+
+*What I am doing and why:*
+
+```{r}
+#| label: pos-filtering-with-dplyr
+
+```
+
+*What the output shows:*
+
+### Deliverable 31: Run spaCy on the Clinton Emails and Compare with openNLP
+
+*What I am doing and why:*
+
+```{r}
+#| label: spacy-on-clinton
+
+```
+
+```{r}
+#| label: compare-ner-systems
+
+```
+
+*What the output shows:*
+
+**My answers to the three questions:**
+
+-   Which list would I report, and on what basis other than which one is longer?
+-   For each disagreement: a name one system missed, or a non-person the other system invented?
+-   What do the Lab 5 lexicons, the Lab 6 analogy and this result have in common?
+
+### Deliverable 31b: Generate and Verify an Entity Claim
+
+**Specify.** Written before I generate anything:
+
+-   The name from Deliverable 13 I suspect is not a person, and what I think it actually is:
+-   What would have to be true for me to accept a GenAI tool's claim that it is a person?
+
+**Generate.**
+
+```{r}
+#| label: genai-entity-generated
+# Paste the prompt you used and the answer your GenAI tool gave you here,
+# as a comment, along with any code it suggested.
+
+```
+
+**Verify.**
+
+```{r}
+#| label: verify-entity-claim
+# Replace "CANDIDATE" with the name your GenAI tool claimed is a person.
+
+```
+
+**What I found:**
+
+-   Did the assistant hedge, or did it present its list as settled?
+-   Did it mention that NER systems disagree, or that its answer depended on the cleaning already done?
+-   My cleaning function removed every number from this corpus. Did the assistant's answer depend on anything that cleaning had already deleted?
+-   What would I have to show a reader before they should believe my list of names?
+
+### Deliverable 32: Finalize the spaCy Connection
+
+*What I am doing and why:*
+
+```{r}
+#| label: detach-spacy
+
+```
+
+*What the output shows:*
+
+## Part 4: Conducting NLP Analysis in Python
+
+### Deliverable 33: Import the nltk Package
+
+*What I am doing and why:*
+
+```{python}
+#| label: import-nltk
+
+```
+
+*What the output shows:*
+
+### Deliverable 34: Load the State of the Union Data
+
+*What I am doing and why:*
+
+```{python}
+#| label: import-sotu-data
+
+```
+
+*What the output shows:*
+
+### Deliverable 35: Tokenize the Text
+
+*What I am doing and why:*
+
+```{python}
+#| label: tokenize-sotu-data
+
+```
+
+*What the output shows:*
+
+### Deliverable 36: Perform POS Tagging
+
+*What I am doing and why:*
+
+```{python}
+#| label: pos-tagging-in-nltk
+
+```
+
+*What the output shows:*
+
+### Deliverable 37: Perform NER
+
+*What I am doing and why:*
+
+```{python}
+#| label: perform-ner-on-sotu
+
+```
+
+*What the output shows:*
+
+### Deliverable 38: Visualize the Results
+
+*What I am doing and why:*
+
+```{python}
+#| label: visualize-pos-tags
+
+```
+
+```{python}
+#| label: visualize-ner-results
+
+```
+
+*What the output shows:*
+
+## Part 5: Exploring with GenAI and Verifying with Code
+
+For each exercise, record the prompt, the model and version, the date, and the output.
+
+### Exercise 1: Ask for an Entity Extraction Approach
+
+-   **Entity type I want to extract from my own corpus:**
+-   **Prompt:**
+-   **Model and version:**
+-   **Date:**
+
+```{r}
+#| label: genai-ner-approach
+# Paste any code your GenAI tool gave you here.
+```
+
+**Interrogating it:**
+
+-   Did it tell me which entity types its suggested model can actually recognize, or assume my category was one of them?
+-   If my concept is not one of the standard types, did it say so, or hand me code that would run and return nothing?
+-   Did it distinguish between using a pre-trained model and training my own?
+-   Compared with my Lab 5 dictionary for a concept of my own, which could I defend to a sceptical reader, and what would I have to show them?
+
+### Exercise 2: The Entity That Is Not an Entity
+
+-   **The three items from Deliverable 13:**
+-   **Prompt:**
+-   **Model and version:**
+-   **Date:**
+-   **What it said:**
+
+**Checked against my data:** for each item, did the assistant agree it was a false positive, defend it, or explain who that "person" is?
+
+**The question that matters:** a fluent explanation of a false positive is more dangerous than the false positive alone, because it gives the reader a reason to believe it. Where in my own project could that happen, and what check would catch it?
+
+### Exercise 3: Reflection
+
+My reflection:
+
+-   Lab 5 gave three sentiment lexicons that disagreed about one book. Lab 6 gave an analogy that failed while the explanation sounded successful. Lab 7 gave two NER systems that disagree about who appears in ten emails. What is the common failure mode, and what single habit would catch all three?
+-   NER looks more objective than sentiment analysis, because a name is either in the text or it is not. After this lab, is that true? What is the model actually deciding?
+-   My cleaning function removed all numbers from this corpus before any entity was detected. Two kinds of finding that made impossible, and how a reader would ever know:
+-   For my final project, will I use NER, dictionaries, embeddings, or some combination? What is each one doing for me, and what would I have to report so a reader could judge the result?
+
+# Before You Submit
+
+Render your document and check these four things. They take about two minutes.
+
+-   [ ] Every deliverable has its own heading, and every heading appears in the table of contents.
+-   [ ] Every chunk has a sentence before it saying what you are doing.
+-   [ ] Every chunk has a sentence after it naming something specific in the output.
+-   [ ] The canary chunks are still in place and still producing output.
