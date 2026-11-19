@@ -1,0 +1,2525 @@
+---
+title: "Lab 9: Unsupervised Machine Learning - Clustering, Topic Modeling, and String Distance in R and Python"
+author: "Kaitlyn King"
+date: today
+format:
+  html:
+    self-contained: true
+    code-overflow: wrap
+  pdf:
+    pdf-engine: lualatex
+    titlepage: true
+    toc: true
+    toc-depth: 3
+    code-block-wrap: true
+execute:
+  freeze: false
+  echo: true
+  warning: false
+  message: false
+editor: source
+---
+
+# Introduction
+
+In this lab, I expect to develop a better understanding of how unsupervised machine learning works and how the techniques can identify patterns and relationships.  I expect to learn how to group similar documents through clustering, identify underlying themes through topic modeling, and measure textual similarities using string distance methods. I also expect to gain experience implementing these approaches in both R and Python and comparing their results-- and that the sections using both may take some work to get everything on the same page. I suspect the most challenging part, besides interpreting the results accurately, will be determining which methods are most appropriate for different types of text analysis.
+
+## Three Things Not to Change in the YAML Header
+
+**Do not add a `jupyter:` key.** It forces the whole document through a single Python
+kernel, your R chunks are then never executed, and nothing reports an error. The render
+finishes and the PDF looks complete.
+
+**Do not add a `python:` key under `execute:`.** There is no such Quarto option. It is
+silently ignored, which is worse than an error, because it looks like you have set
+something.
+
+**Do not put a file path inside `use_condaenv()`.** It takes the name of a conda
+environment. `use_python()` is the one that takes a path.
+
+I am installing and then loading in the required packages below. I am also doing the one-time in console/terminal steps as per the step up instructions.
+
+```{r}
+#| label: install-packages
+# These have to be set before R loads or uses any numerical library, which is
+# why they are the first lines of the first chunk. On macOS R reaches LAPACK
+# through Accelerate, and prcomp(), kmeans() and hclust() all go there. Python
+# later brings its own OpenBLAS into the same process. Each variable is read at
+# first use, so setting them from a Python chunk further down is too late:
+# Accelerate is already initialized and the render dies with a segfault rather
+# than an error message.
+Sys.setenv(KMP_DUPLICATE_LIB_OK   = "TRUE",
+           VECLIB_MAXIMUM_THREADS = "1",
+           OMP_NUM_THREADS        = "1",
+           OPENBLAS_NUM_THREADS   = "1",
+           MKL_NUM_THREADS        = "1",
+           NUMEXPR_NUM_THREADS    = "1",
+           RCPP_PARALLEL_BACKEND  = "tinythread")
+
+#install.packages(c("tidyverse", "tidytext", "quanteda", "readtext", "stm", "stminsights", "wordcloud", "gsl", "topicmodels", "caret", "doBy", "cshapes", "rJava", "sotu", "tinytex", "sf", "tm", "igraph", "ggraph", "widyr", "jsonlite", "cluster", "janeaustenr", "factoextra", "dendextend", "ggplot2", "stringdist"))
+
+#devtools::install_github("dgrtwo/gutenbergr")
+```
+
+```{r}
+#| label: load-packages
+#| message: false
+#| warning: false
+
+library(tidyverse)
+library(tidytext)
+library(tm)
+library(topicmodels)
+library(gutenbergr)
+library(janeaustenr)
+library(dendextend)
+library(Matrix)
+library(ggplot2)
+library(stringdist)
+
+# Lab 9 does not use the following, so they are not loaded. Every package you
+# load brings its own compiled code into the R process, and this lab already
+# asks R and Python to share one. Fewer libraries in the process means fewer
+# ways for them to collide. Uncomment any you want for your own exploration.
+#
+# library(quanteda)     # not used in Lab 9
+# library(readtext)     # not used, and it masks `texts`, which Part 1 creates
+# library(stm)          # not used in Lab 9
+# library(stminsights)  # not used in Lab 9
+# library(wordcloud)    # Part 7 uses Python's wordcloud instead
+# library(gsl)          # not used in Lab 9
+# library(caret)        # not used in Lab 9
+# library(igraph)       # not used in Lab 9
+# library(ggraph)       # not used in Lab 9
+# library(widyr)        # not used in Lab 9
+# library(jsonlite)     # not used in Lab 9
+# library(cluster)      # not used in Lab 9
+# library(factoextra)   # not used in Lab 9
+```
+
+```{r}
+#| label: setup-python-env
+#| message: false
+
+library(reticulate)
+use_condaenv("itec724", required = TRUE)
+
+```
+
+### Deliverable 1: Confirm Your Working Directory
+
+I am getting my working directory to confirm everything is working in the correct space.
+
+```{r}
+#| label: get-working-directory
+getwd()
+```
+
+The output confirms I'm working from my Lab 9 folder: [1] "/Users/kaitlynking/Desktop/724/724-work/lab9".
+
+### Deliverable 2: Confirm That R Is Actually Running
+
+I am running the R canary chunk to confirm that R executed successfully.
+
+```{r}
+#| label: canary-r
+cat("R is running.\n")
+cat("R version:", R.version.string, "\n")
+cat("tidytext:", as.character(packageVersion("tidytext")), "\n")
+cat("topicmodels:", as.character(packageVersion("topicmodels")), "\n")
+cat("stringdist:", as.character(packageVersion("stringdist")), "\n")
+```
+
+The matching Python canary is in Part 7, not here. Starting Python this early loads a second set of numerical libraries into the R process, and the R packages in Parts 1 through 6 that spawn worker threads can crash as a result. Part 7 is where Python first enters this document, and that is deliberate. Do not move it earlier.
+
+*What the output shows:* Running the above prints the following, confirming that R is running and showing the version: R version: R version 4.6.1 (2026-06-24); tidytext: 0.4.3; topicmodels: 0.2.17; stringdist: 0.9.17.
+
+# Part 1: K-Means Clustering with Synthetic Data in R
+
+### Deliverable 3: Create and Prepare the Synthetic Corpus
+
+I am creating a synthetic corpus of 12 documents spanning sports, technology, and food, cleaning the text (converting to lowercase; removing punctuation, numbers, stopwords, and whitespace), and converting it into a TF-IDF document-term matrix to prepare data for k-means clustering.
+
+```{r}
+#| label: create-synthetic-data
+texts <- c(
+  # Sports articles
+  "The football team scored three touchdowns. The quarterback threw perfect passes.",
+  "The basketball team won with slam dunks and three-point shots.",
+  "The baseball pitcher threw a perfect game with many strikeouts.",
+  "The soccer team scored two goals and won the championship.",
+  # Technology articles
+  "The computer system processed data using advanced algorithms and databases.",
+  "The network router managed bandwidth through secure encryption protocols.",
+  "The software code executed functions through compiled programming syntax.",
+  "The digital platform integrated APIs with cloud computing architecture.",
+  # Food articles
+  "The professional chef created sauces and prepared gourmet dishes.",
+  "The master baker produced artisan breads and pastries daily.",
+  "The culinary team seasoned meats and roasted vegetables.",
+  "The kitchen staff garnished plates and plated entrees."
+)
+
+# Create category labels
+categories <- rep(c("Sports", "Technology", "Food"), each = 4)
+
+# Add verification steps
+print("Initial document count:")
+#[1] "Initial document count:"
+
+print(length(texts))
+#[1] 12
+
+# Create the corpus
+corpus <- Corpus(VectorSource(texts))
+
+print("Corpus size:")
+#[1] "Corpus size:"
+
+print(length(corpus))
+#[1] 12
+
+```
+
+```{r}
+#| label: create-clean-corpus
+#| message: false
+#| warning: false
+# Clean corpus
+cleanCorpus <- function(corpus) {
+  corpus <- tm_map(corpus, content_transformer(tolower))
+  corpus <- tm_map(corpus, removePunctuation)
+  corpus <- tm_map(corpus, removeNumbers)
+  corpus <- tm_map(corpus, removeWords, stopwords("english"))
+  corpus <- tm_map(corpus, stripWhitespace)
+  return(corpus)
+}
+
+cleaned_corpus <- cleanCorpus(corpus)
+print("Cleaned corpus size:")
+#[1] "Cleaned corpus size:"
+
+print(length(cleaned_corpus))
+#[1] 12
+
+```
+
+```{r}
+#| label: create-dtm-normalize
+# Create TF-IDF from your cleaned_corpus
+dtm <- DocumentTermMatrix(
+  cleaned_corpus,
+  control = list(weighting = weightTfIdf) # tf-idf weighting
+)
+
+# Convert to matrix
+dtm_tfidf <- as.matrix(dtm)
+
+# Drop zero-variance columns (can occur in tiny examples)
+nzv <- apply(dtm_tfidf, 2, function(x) sd(x) > 0)
+dtm_tfidf <- dtm_tfidf[, nzv, drop = FALSE]
+
+# L2-normalize rows (Euclidean on this cosine distance)
+row_norm <- function(m) {
+  rs <- sqrt(rowSums(m^2))
+  m / pmax(rs, 1e-12)
+}
+
+X <- row_norm(dtm_tfidf)
+
+# Quick sanity checks (optional)
+# cat("Row norms (should be ~1):\n"); print(round(sqrt(rowSums(X^2)), 3))
+
+```
+
+The output confirms an initial document count of 12 and a cleaned corpus size of 12, successfully executing preprocessing without dropping any rows. A specific matrix shape and row norms close to 1 show that L2 normalization was successfully applied.
+
+### Deliverable 4: Specify What a Correct Clustering Would Look Like
+
+I expect documents 1–4 (sports: football, basketball, baseball, soccer) to land together in one cluster, documents 5–8 (technology: computer, network, software, digital platform) in a second cluster, and documents 9–12 (food: chef, baker, culinary, kitchen) in a third cluster.
+
+Document 11 ("The culinary team seasoned meats and roasted vegetables") is the most likely to be misplaced because the word "team" frequently appears in sports articles (like in Documents 1-2 and 4), which can cause the algorithm to pull it into the sports cluster.
+
+One way I would conclude the clustering has failed if more than one or two documents are misassigned across categories in the contingency table— specifically, if an entire category fails to get its own cluster (e.g., all four Technology documents are absorbed into the Food cluster).
+
+### Deliverable 5: Run K-Means with k = 3 and Visualize the Clusters
+
+I am running the k-means algorithm with k=3 (to find three groups) to group documents based on similarities in their normalized TF-IDF values. I then use PCA to visualize the three clusters in a two-dimensional plot. This helps me see how well the documents are grouped and whether the clusters align with the original categories: Sports, Technology, and Food.
+
+```{r}
+#| label: perform-kmeans-k3
+#| warning: false
+#| message: false
+set.seed(123)
+
+kmeans_result <- suppressWarnings(
+  kmeans(X, centers = 3, nstart = 50, iter.max = 1000, algorithm = "Lloyd")
+)
+```
+
+```{r}
+#| label: visualize-clusters-pca
+pca_result <- prcomp(X, center = FALSE, scale. = FALSE) # already L2-normalized
+
+cluster_plot_data <- data.frame(
+  PC1 = pca_result$x[, 1],
+  PC2 = pca_result$x[, 2],
+  Cluster = factor(kmeans_result$cluster),
+  Category = categories
+)
+
+ggplot(cluster_plot_data, aes(PC1, PC2, color = Category, shape = Cluster)) +
+  geom_point(size = 5, alpha = 0.8) +
+  labs(title = "Document Clusters",
+      subtitle = "TF-IDF + L2 (cosine-like) with k-means",
+      x = "First Principal Component", y = "Second Principal Component") +
+  theme_minimal()
+
+```
+
+The output renders a scatter plot with principal components on the axes, mapping cluster numbers via shapes and true categories via colors. The figure shows clustering of the green Sports points spread across the left side of the plot (split between Cluster 2 triangles and Cluster 3 squares), a single pink Food triangle and a single pink Food circle, with no blue Technology points visible anywhere on the plot and only 6 distinct markers visible out of 12 documents. This suggests that the technology documents are visually absent from the color mapping on the plot, and the spatial distribution shows that the first two principal components scatter the documents into separate regional groupings rather than cleanly isolating the three true categories.
+
+### Deliverable 6: Inspect the Centroids and Compare with the Known Categories
+
+I am printing the top terms for each cluster centroid and generating a cross-tabulation table of original categories versus cluster assignments to verify cluster meanings and evaluate classification performance.
+
+```{r}
+#| label: verify-cluster-assignments
+terms <- colnames(X)
+centers <- kmeans_result$centers
+for (i in 1:3) {
+  cat(sprintf("\nCluster %d top terms:\n", i))
+  top_idx <- order(centers[i, ], decreasing = TRUE)[1:10]
+  print(terms[top_idx])
+}
+```
+
+```{r}
+#| label: verify-cluster-category-table
+print("\nCluster assignments by category:")
+
+print(table(Category = categories, Cluster = kmeans_result$cluster))
+```
+
+The output shows that Cluster 1 captures food and technology terms, Cluster 2 blends sports and culinary terms, and Cluster 3 consists exclusively of sports terminology. This suggests that while K-means successfully isolates pure sports texts into a dedicated cluster (Cluster 3), vocabulary overlap causes the technology category to be completely swallowed by food terms in Cluster 1, and splits sports across two different clusters.
+
+# Part 2: K-Means Clustering on a Real Corpus in R
+
+### Deliverable 7: Load the Jane Austen Novels and Build a Chapter-Level Matrix
+
+I am loading Jane Austen's novels and then preparing it by adding line numbers, creating chapter groups, tokenizing, removing stopwords. I am then creating a DTM to be able to analyze the text, building an L2-normalized TF-IDF chapter-level matrix. 
+
+```{r}
+#| label: load-prepare-texts
+austen_books <- austen_books() %>%
+  group_by(book) %>%
+  mutate(
+    # Add line numbers within each book
+    linenumber = row_number(),
+
+    # Create chapter groups
+    chapter = cumsum(
+      str_detect(text, regex("^chapter [\\dIVXLC]", ignore_case = TRUE))
+    )
+  ) %>%
+  ungroup()
+```
+
+```{r}
+#| label: create-dtm-chapter
+#| message: false
+#| warning: false
+# by-chapter tokens
+by_chapter_word <- austen_books %>%
+  filter(chapter > 0) %>%
+  unite(document, book, chapter, sep = "_", remove = FALSE) %>% # keep book/chapter too
+  unnest_tokens(word, text)
+
+word_counts <- by_chapter_word %>%
+  anti_join(stop_words, by = "word") %>%
+  count(document, word, sort = FALSE) %>%
+  ungroup()
+
+chapters_dtm <- cast_dtm(word_counts, document, word, n)
+```
+
+```{r}
+#| label: convert-matrix-normalize
+#| eval: false
+# TF-IDF + convert to dense (small corpus; for large keep sparse)
+tfidf <- weightTfIdf(chapters_dtm) # from the tm package
+M <- as.matrix(tfidf)
+
+# L2 row-normalize (Euclidean cosine)
+row_norm <- function(m) { rs <- sqrt(rowSums(m^2)); m / pmax(rs, 1e-12) }
+X <- row_norm(M)
+doc_ids <- rownames(X) # <- carry these!
+```
+
+The output generates a dense normalized matrix X with preserved row IDs, showing that every chapter is represented as a high-dimensional vector.
+
+### Deliverable 8: Choose k with the Elbow Method
+
+I am sampling chapters, removing zero-variance columns, reducing dimensionality via PCA, and computing within-cluster sum of squares (WSS) across each k to evaluate the optimal number of clusters and determine the point where adding more clusters yields diminishing returns.
+
+```{r}
+#| label: sampled-wss
+# Convert to Matrix and Normalize"
+# Convert to matrix for clustering
+chapters_matrix <- as.matrix(chapters_dtm)
+
+# Take a sample of unique rows to improve speed
+sample_size <- min(30, nrow(chapters_matrix)) # Limit sample size
+chapters_sample <- unique(chapters_matrix[sample(1:nrow(chapters_matrix), sample_size), ])
+
+# Remove zero-variance columns
+chapters_sample <- chapters_sample[, apply(chapters_sample, 2, var) > 0]
+
+# Apply PCA to reduce dimensionality
+pca_result <- prcomp(chapters_sample, center = TRUE, scale. = TRUE)
+chapters_pca <- pca_result$x[, 1:min(10, ncol(pca_result$x))] # Top 10 components or less
+
+# Normalize the reduced data
+chapters_normalized <- scale(chapters_pca)
+chapters_normalized <- na.omit(chapters_normalized) # Remove NA values
+```
+
+```{r}
+#| label: sampled-perform-kmeans-k3-k6
+#| eval: true
+#| message: false
+#| warning: false
+# Function to calculate WSS for each k
+wss <- function(k) {
+kmeans(chapters_normalized, k, nstart = 25)$tot.withinss
+}
+
+k.values <- 1:6
+
+# Calculate WSS values
+wss_values <- sapply(k.values, wss)
+wss_values
+```
+
+The output shows a continuous, gradual decline in WSS from 290.00 down to 145.59 without forming a clear inflection point or "bend." This indicates that no distinct elbow exists in the plot, suggesting that the chapter-level feature space does not possess a natural, mathematically optimal cluster count.
+
+### Deliverable 9: Run K-Means with k = 3 and k = 6, and Join to the Metadata
+
+I am running k-means clustering for k=3 and k=6 and performing an inner join by document ID against book metadata to securely attach cluster numbers to book and chapter names.
+
+```{r}
+#| label: perform-kmeans-k3-k6
+#| message: false
+#| warning: false
+#| eval: false
+# This is the default path. It samples 300 chapters so the render finishes.
+# Sample (if you want speed); otherwise use X as-is
+set.seed(123)
+docs_sample <- sample(doc_ids, size = min(300, length(doc_ids)))
+Xs <- X[docs_sample, , drop = FALSE]
+
+# K-means with 3 clusters
+set.seed(123)
+kmeans_3 <- suppressWarnings(
+  kmeans(Xs, centers = 3, nstart = 50, iter.max = 1000, algorithm = "Lloyd")
+)
+
+# K-means with 6 clusters
+set.seed(123)
+kmeans_6 <- suppressWarnings(
+  kmeans(Xs, centers = 6, nstart = 50, iter.max = 1000, algorithm = "Lloyd")
+)
+
+```
+
+```{r}
+#| label: perform-kmeans-k3-k6-full
+#| eval: true
+#| message: false
+#| warning: false
+# Use the full TF-IDF + L2-normalized matrix
+Xs <- X
+
+set.seed(123)
+kmeans_3 <- suppressWarnings(
+  kmeans(Xs, centers = 3, nstart = 50, iter.max = 1000, algorithm = "Lloyd")
+)
+
+set.seed(123)
+kmeans_6 <- suppressWarnings(
+  kmeans(Xs, centers = 6, nstart = 50, iter.max = 1000, algorithm = "Lloyd")
+)
+
+# Create assignment tables keyed by document IDs
+assign_3 <- tibble::tibble(document = rownames(Xs), cluster = kmeans_3$cluster)
+assign_6 <- tibble::tibble(document = rownames(Xs), cluster = kmeans_6$cluster)
+
+# recover book/chapter from document id
+meta <- by_chapter_word %>%
+  distinct(document, book, chapter)
+
+cluster_assignments_3 <- assign_3 %>%
+  inner_join(meta, by = "document") # join by name, not by position
+
+cluster_assignments_6 <- assign_6 %>%
+  inner_join(meta, by = "document")
+
+```
+
+
+```{r}
+#| label: join-cluster-metadata
+# Assignments tibble keyed by document
+assign_3 <- tibble(document = rownames(Xs), cluster = kmeans_3$cluster)
+assign_6 <- tibble(document = rownames(Xs), cluster = kmeans_6$cluster)
+```
+
+The output produces assignment tibbles linked directly to book titles and chapter numbers, confirming that document IDs matched by name rather than arbitrary row position. I can verify the assigned clusters and IDs by viewing full data.
+
+### Deliverable 10: Build and Read the Cluster Heatmaps
+
+I am creating heatmaps to visualize how chapters from the six books are distributed across the clusters for both k=3 and k=6. I am also examining the cluster sizes and composition tables to determine whether chapters from different books are grouped together or whether certain clusters are dominated by chapters from a particular book. This helps me compare the two clustering solutions and assess how the number of clusters affects the grouping of chapters.
+
+```{r}
+#| label: heatmaps-clusters-setup
+# Heatmap for 3 clusters
+heatmap_3 <- cluster_assignments_3 %>%
+  count(book, cluster) %>%
+  ggplot(aes(factor(cluster), book, fill = n)) +
+  geom_tile() +
+  scale_fill_gradient(low = "white", high = "steelblue") +
+  labs(
+    title = "Cluster Distribution (k = 3)",
+    x = "Cluster",
+    y = "Book",
+    fill = "Number of Chapters"
+  ) +
+  theme_minimal()
+
+# Heatmap for 6 clusters
+heatmap_6 <- cluster_assignments_6 %>%
+  count(book, cluster) %>%
+  ggplot(aes(factor(cluster), book, fill = n)) +
+  geom_tile() +
+  scale_fill_gradient(low = "white", high = "steelblue") +
+  labs(
+    title = "Cluster Distribution (k = 6)",
+    x = "Cluster",
+    y = "Book",
+    fill = "Number of Chapters"
+  ) +
+  theme_minimal()
+```
+
+```{r}
+#| label: summary-heatmaps-clusters
+# Print summary statistics
+print("Cluster sizes for k=3:")
+
+print(table(cluster_assignments_3$cluster))
+
+print("\nCluster composition for k=3:")
+
+print(table(cluster_assignments_3$book, cluster_assignments_3$cluster))
+
+print("\nCluster sizes for k=6:")
+
+print(table(cluster_assignments_6$cluster))
+
+print("\nCluster composition for k=6:")
+
+print(table(cluster_assignments_6$book, cluster_assignments_6$cluster))
+
+# Display heatmaps
+print(heatmap_3)
+print(heatmap_6)
+
+# Save heatmaps as PNG files
+ggsave("heatmap_3.png", plot = heatmap_3,
+       width = 8, height = 5, dpi = 300)
+
+ggsave("heatmap_6.png", plot = heatmap_6,
+       width = 8, height = 5, dpi = 300)
+
+```
+
+My output diverged from the lab instruction key, displaying a distinct structural separation where chapters group cleanly by author rather than exhibiting the cross-cluster distribution present in the manual's reference tables. Specifically, my k=6 contingency table isolated Mansfield Park (48 chapters in Cluster 1), Sense & Sensibility (49 chapters in Cluster 2), Persuasion (24 chapters in Cluster 3), Emma (55 chapters in Cluster 4), Pride & Prejudice (61 chapters in Cluster 5, with 1 chapter from Sense & Sensibility), and Northanger Abbey (31 chapters in Cluster 6) into nearly exclusive, dedicated clusters.
+
+### Deliverable 11: Find the Characteristic Words, and Check the Join
+
+I am joining word counts with cluster assignments by name and extracting top characteristic words per cluster to identify the vocabulary driving each group.
+
+```{r}
+#| label: characteristic-words-k3
+#| message: false
+# Attach the cluster to each document by NAME. assign_3 came from
+# tibble(document = rownames(Xs), cluster = kmeans_3$cluster) in Deliverable 9,
+# so the document ids travel with the cluster numbers.
+cluster_words_3 <- word_counts %>%
+  inner_join(assign_3, by = "document") %>%
+  group_by(cluster, word) %>%
+  summarise(total = sum(n), .groups = "drop") %>%
+  group_by(cluster) %>%
+  slice_max(total, n = 10) %>%
+  arrange(cluster, desc(total))
+
+cat("Rows in word_counts:", nrow(word_counts), "\n")
+
+cat("Rows after the join :", nrow(inner_join(word_counts, assign_3, by = "document")), "\n")
+
+print("Top words in each cluster (k=3):")
+
+print(cluster_words_3)
+```
+
+As with Deliverable 10, the results are different from the instructions. The output confirms that row counts are perfectly preserved (145,139 rows pre- and post-join), verifying that name-based joining successfully prevented positional mismatches (this differs from the instructions where rows after join dropped significantly). The top characteristic terms for Cluster 3 (such as emma, harriet, weston, knightley, elton, and woodhouse) reflect the exclusive composition of Emma chapters isolated within that cluster, demonstrating that the extracted vocabulary directly mirrors the character- and dialogue-driven patterns of the specific novel grouped inside it.
+
+# Part 3: Hierarchical (Tree) Clustering in R
+
+### Deliverable 12: Load the Books and Build the Book-Term Matrix
+
+I am loading all six Austen novels and building the book-term matrix to prepare for performing hierarchical clustering. I am creating the DTM (unnesting tokens, removing stopwords, calculating relative term frequencies per book), creating the book-term matrix and checking that the structure is correct.
+
+```{r}
+#| label: load-prepare-books
+# Load the books
+books <- austen_books()
+
+```
+
+```{r}
+#| label: feature-dtm-extraction
+
+# Create document-term matrix at the book level
+book_words <- books %>%
+  unnest_tokens(word, text) %>%
+  anti_join(stop_words) %>%
+  count(book, word) %>%
+  # Calculate relative frequencies within each book
+  group_by(book) %>%
+    mutate(freq = n / sum(n)) %>%
+    ungroup()
+
+# Look at most frequent words in each book
+book_words %>%
+  group_by(book) %>%
+  slice_max(freq, n = 10) %>%
+  arrange(book, desc(freq))
+
+# Create book-term matrix
+book_dtm <- book_words %>%
+  cast_sparse(book, word, freq)
+
+# Convert to matrix
+book_matrix <- as.matrix(book_dtm)
+
+# Print dimensions to show the clear structure
+dim(book_matrix)
+```
+
+The output prints [1] 6 13914, showing 6 rows corresponding to the books and 13,914 columns corresponding to unique terms. This confirms that the data was successfully aggregated into a book-term matrix with a clear and accurate structure.
+
+### Deliverable 13: Compute Cosine Distance Between the Books
+
+I am calculating cosine similarities from normalized book vectors and converting them into a distance matrix to measure inter-book similarity.
+
+```{r}
+#| label: compute-document-similarity
+# Compute cosine similarity
+cosine_sim <- function(x) {
+  # Normalize the matrix
+  norm_matrix <- sweep(x, 1, sqrt(rowSums(x^2)), "/")
+  # Compute similarity
+  sim_matrix <- norm_matrix %*% t(norm_matrix)
+  return(sim_matrix)
+}
+
+similarity_matrix <- cosine_sim(book_matrix)
+
+# Convert similarity to distance
+dist_matrix <- as.dist(1 - similarity_matrix)
+
+# Print distance matrix to show relationships
+print(dist_matrix)
+```
+
+The output prints values ranging from 0.4906931 to 0.5900974. The minimum distance in the matrix occurs between Pride & Prejudice and Northanger Abbey at 0.4906931, indicating they share the highest lexical proximity in this vector space. Conversely, the maximum distance is 0.5900974 between Persuasion and Emma, reflecting the greatest stylistic divergence between those two texts.
+
+### Deliverable 14: Specify What the Dendrogram Should Show
+
+Based on the pairwise distance matrix from Deliverable 13 (where Pride & Prejudice and Northanger Abbey showed the minimum distance of 0.4906931), I expect these two novels to merge first in the dendrogram. A merge that would make me doubt the method would be seeing Persuasion merge directly with Sense & Sensibility at the very first tree cut while bypassing their respective closer neighbors.
+
+### Deliverable 15: Compare Three Linkage Methods and Cut the Tree
+
+I am generating hierarchical cluster models using complete, average, and Ward linkage methods on the distance matrix, cutting each dendrogram at k=3, and extracting characteristic terms per cluster to evaluate how linkage choice alters tree topology and cluster assignment.
+
+```{r}
+#| label: hierarchical-clustering-visualization
+# Perform hierarchical clustering with different methods
+hc_complete <- hclust(dist_matrix, method = "complete")
+hc_average <- hclust(dist_matrix, method = "average")
+hc_ward <- hclust(dist_matrix, method = "ward.D2")
+
+# Create side-by-side dendrograms
+par(mfrow = c(1,3))
+
+plot(hc_complete, main = "Complete Linkage", sub = "" , xlab = "Books")
+
+plot(hc_average, main = "Average Linkage", sub = "" , xlab = "Books")
+
+plot(hc_ward, main = "Ward's Method", sub = "", xlab = "Books")
+```
+
+```{r}
+#| label: analyze-clusters
+# Create a more detailed single dendrogram
+dend <- as.dendrogram(hc_ward)
+dend <- color_branches(dend, k = 3)
+
+# Plot with better labels
+par(mfrow = c(1,1), mar = c(5,5,5,10))
+plot(dend, main = "Hierarchical Clustering of Austen's Novels", horiz = TRUE)
+
+# Cut tree into meaningful groups
+clusters <- cutree(hc_ward, k = 3)
+# Analyze what makes the clusters distinct
+cluster_words <- book_words %>%
+  left_join(tibble(
+    book = names(clusters),
+    cluster = clusters
+  )) %>%
+    group_by(cluster) %>%
+    slice_max(freq, n = 20) %>%
+    arrange(cluster, desc(freq))
+
+# Print characteristic words for each cluster
+print(cluster_words)
+
+```
+
+Inspecting the dendrogram reveals 3 distinct clusters formed by cutting the tree at the designated height threshold, with the height axis correctly reflecting the mathematical dissimilarity between merging branches; specifically, Pride & Prejudice and Northanger Abbey are joined at the lowest height on the axis, indicating they are the most similar to each other in this vector space.
+
+Ward's method exhibits balanced, multi-branching clusters by minimizing within-cluster variance, whereas complete and average linkages form distinct structural boundaries based on maximum or average inter-cluster distances; this demonstrates that the chosen linkage rule actively reshapes cluster formation rather than merely reflecting raw vector distances.
+
+# Part 4: Topic Modeling in R with the Associated Press Corpus
+
+### Deliverable 16: Load the Associated Press Matrix and Fit Your First LDA Model
+
+I am executing Latent Dirichlet Allocation (LDA) modeling on the Associated Press corpus to discover latent thematic structures, setting the hyperparameter configuration and fitting the topic-document distributions.
+
+```{r}
+#| label: load-data-topic-model
+data("AssociatedPress")
+AssociatedPress
+```
+
+```{r}
+#| label: build-first-topic-model
+#| eval: true
+ap_lda <- LDA(AssociatedPress, k=8, control = list(seed=1234))
+ap_lda
+```
+
+```{r}
+#| label: build-sampled-topic-model
+#| eval: false
+AssociatedPress_sample <- AssociatedPress[sample(1:nrow(AssociatedPress), size = 500), ]
+
+ap_lda <- LDA(AssociatedPress_sample, k = 8, control = list(seed = 1234))
+
+ap_lda
+```
+
+The DTM console output indicates that it includes 2,246 documents and 10,473 terms, and it is weighted using term frequency-inverse document frequency (TF-IDF) to penalize ubiquitous terms and emphasize words with specific semantic weight across the corpus.
+
+### Deliverable 17: Extract the Beta Matrix and Identify the Top Terms
+
+I am extracting the beta statistic from the model to evaluate word distributions per topic and determine the semantic orientation of each latent dimension.
+
+```{r}
+#| label: apply-first-topic-model
+ap_topics <- tidy(ap_lda, matrix = "beta")
+ap_topics
+```
+
+```{r}
+#| label: identify-top-terms-by-topic
+ap_top_terms <- ap_topics %>%
+  group_by(topic) %>%
+  top_n(10, beta) %>%
+  ungroup() %>%
+  arrange(topic, -beta)
+
+ap_top_terms
+```
+
+The tibble output displays the top terms for Topic 1, where words such as percent, year, billion, million, and workers receive the highest probability weights, suggesting that Topic 1 captures economic, financial, and labor-related discourse within the corpus.
+
+### Deliverable 18: Visualize the Top Terms and Find the Terms That Separate Two Topics
+
+I am filtering and using ggplot to plot the top-beta terms across all latent topics in the AP model to visually compare the highest-probability words defining each semantic category.
+
+```{r}
+#| label: plot-top-ap-terms
+ap_top_terms %>%
+  mutate(term = reorder(term, beta)) %>%
+  ggplot(aes(term, beta, fill = factor(topic))) +
+  geom_col(show.legend = FALSE) +
+  facet_wrap(~ topic, scales = "free") +
+  coord_flip()
+
+```
+
+```{r}
+#| label: terms-greatest-difference
+beta_spread <- ap_topics %>%
+  mutate(topic = paste0("topic", topic)) %>%
+  spread(topic, beta) %>%
+  filter(topic1 > .001 | topic2 > .001) %>%
+  mutate(log_ratio = log2(topic2 / topic1))
+
+beta_spread
+```
+
+My beta_spread output contains 303 terms, with the beta values showing that certain words are more strongly associated with particular topics. For example, words such as "agreement" and "aid" have higher beta values in Topic 2 than Topic 1, suggesting a stronger association with Topic 2. 
+
+### Deliverable 19: Extract the Gamma Matrix and Read One Document in Its Own Words
+
+I am extracting the gamma matrix to examine how much each document is associated with each topic. I then look at the most frequent words in Document 6 to see whether its word content supports the topic distribution identified by the LDA model.
+
+```{r}
+#| label: identify-topics-within-documents
+ap_documents <- tidy(ap_lda, matrix = "gamma")
+ap_documents
+```
+
+```{r}
+#| label: common-document-words
+tidy(AssociatedPress) %>%
+  filter(document == 6) %>%
+  arrange(desc(count))
+```
+
+The gamma values show the proportion of each document associated with different topics. In the example, Document 6 has a gamma value close to zero for Topic 1, suggesting it is primarily associated with another topic. Its most frequent words, such as "Noriega," "Panama," and "Panamanian," relate to political events in Panama, helping confirm that the topic assignment is reasonable.
+
+# Part 5: Topic Modeling Sanity Check with Project Gutenberg
+
+### Deliverable 20: Load the Four Cached Novels
+
+I am loading in the four cached books we will use for our analysis of what the models read, identify, and separates (or not) the books. I then confirm this worked by checking the "books" object and the line count.
+
+```{r}
+#| label: build-our-dataset-topic-books
+if (!file.exists("data/gutenberg_books.rds")) {
+  stop(paste("data/gutenberg_books.rds not found. Run the Gutenberg download from the", 
+      "Pre-Lab in your R Console first. Part 5 and Part 9 both need this file."))
+}
+
+books <- readRDS("data/gutenberg_books.rds") %>%
+  mutate(
+    # Normalize the apostrophes BEFORE anything tokenizes this text. Project
+    # Gutenberg uses the typographic apostrophe U+2019, while tidytext's
+    # stop_words lexicon stores contractions with the straight ASCII one. So
+    # "don't" written with a curly apostrophe is a different string from the
+    # "don't" in the stop word list, anti_join() never matches it, and every
+    # contraction in these four novels survives into the document-term matrix
+    # and then into the topics. See the note below.
+    text = str_replace_all(text, "\u2019", "'"),
+    text = str_replace_all(text, "\u2018", "'"),
+    title = case_when(
+      gutenberg_id == 1400 ~ "Great Expectations",
+      gutenberg_id == 36 ~ "The War of the Worlds",
+      gutenberg_id == 98 ~ "Tale of Two Cities",
+      gutenberg_id == 74 ~ "Tom Sawyer",
+      TRUE ~ NA_character_
+    )
+  )
+
+cat("Lines loaded:", nrow(books), "\n")
+
+cat("Books present:", paste(sort(unique(books$title)), collapse = ", "), "\n")
+
+stopifnot(!any(is.na(books$title)))
+books
+```
+
+The output confirms that the four books present are: Great Expectations, Tale of Two Cities, The War of the Worlds, Tom Sawyer, and that there are 51,551 lines in "books"-- confiming this loading in of our object worked.
+
+
+### Deliverable 21: Prepare the Chapters for Modeling
+
+I am preparing the chapters for modeling by separating their text into individual chapters, counting the chapters in each book, tokenizing the text into individual words, and removing common stop words. I then convert the word counts into a document-term matrix, where each chapter is treated as a separate document, so the data is ready for LDA topic modeling.
+
+```{r}
+#| label: divide-books-into-chapters
+by_chapter <- books %>%
+  group_by(title) %>%
+  mutate(
+    # Enhanced chapter detection for different formats
+    chapter = cumsum(
+      str_detect(text, regex("^chapter [\\dIVXLC]", ignore_case = TRUE)) |
+      str_detect(text, regex("^[\\dIVXLC]+\\.", ignore_case = TRUE))
+    )
+  ) %>%
+  ungroup() %>%
+  filter(chapter > 0) %>%
+  # Remove Project Gutenberg headers/footers
+  filter(!str_detect(text, "Project Gutenberg")) %>%
+  filter(!str_detect(text, "\\*\\*\\* START OF")) %>%
+  filter(!str_detect(text, "\\*\\*\\* END OF"))
+
+```
+
+```{r}
+#| label: check-chapter-counts
+chapter_counts <- by_chapter %>%
+  group_by(title) %>%
+  summarize(chapters = n_distinct(chapter))
+
+print("Chapters per book:")
+print(chapter_counts)
+
+```
+
+```{r}
+#| label: tokenize-remove-stopwords
+by_chapter_word <- by_chapter %>%
+  unite(document, title, chapter) %>%
+  unnest_tokens(word, text)
+
+# Remove stop words and count words
+word_counts <- by_chapter_word %>%
+  anti_join(stop_words) %>%
+  count(document, word, sort = TRUE) %>%
+  ungroup()
+
+```
+
+```{r}
+#| label: create-dtm-chapters
+chapters_dtm <- word_counts %>%
+  cast_dtm(document, word, n)
+
+chapters_dtm
+
+```
+
+The output identifies 204 total chapters across the four books: Great Expectations (62), A Tale of Two Cities (45), The War of the Worlds (27), and Tom Sawyer (70). The document-term matrix contains 204 documents and 18,304 unique terms, with 97% sparsity, meaning most chapters contain only a small portion of the total vocabulary. This confirms that the text has been successfully organized into a format suitable for topic modeling.
+
+### Deliverable 22: Fit a Four-Topic LDA Model and Extract the Top Terms
+
+I am fitting an LDA model with four topics using the chapter DTM to explore whether the model identifies themes that may correspond to the different books. I then extract the beta values, which represent the probability of each word appearing within a topic, and identify the ten highest-probability terms for each topic. 
+
+```{r}
+#| label: fit-lda-chapters
+chapters_lda <- LDA(chapters_dtm, k = 4, control = list(seed = 1234))
+chapters_lda
+```
+
+```{r}
+#| label: interpret-lda-model
+chapters_topics <- tidy(chapters_lda, matrix = "beta")
+
+# Ensure the word column is named 'term' (some tidytext versions use 'token' or other names)
+if (!"term" %in% names(chapters_topics)) {
+  # Find the column that isn't 'topic' or 'beta'. That one is the term column
+  other_cols <- setdiff(names(chapters_topics), c("topic", "beta"))
+  if (length(other_cols) == 1) {
+    chapters_topics <- chapters_topics %>% rename(term = !!other_cols[1])
+  }
+}
+
+# Get top terms per topic
+top_terms <- chapters_topics %>%
+  group_by(topic) %>%
+  slice_max(beta, n = 10) %>%
+  ungroup() %>%
+  arrange(topic, -beta)
+
+top_terms
+```
+
+The LDA model was successfully created with four topics, and the top_terms output contains 40 rows, representing the top ten words for each topic. For example, Topic 1 is strongly associated with words such as "people," "martians," "black," "night," and "smoke," suggesting that this topic is likely related to The War of the Worlds. The beta values indicate how strongly each word is associated with its respective topic.
+
+### Deliverable 23: Visualize the Top Terms and the Average Topic Probability per Book
+
+I am creating a bar plot to visualize the top ten words associated with each of the four topics using their beta values. I then extract the gamma values from the LDA model and calculate the average topic probability for each book to determine which topics are most strongly represented in each book.
+
+```{r}
+#| label: visualize-top-terms
+top_terms_plot <- top_terms %>%
+  mutate(term = reorder_within(term, beta, topic)) %>%
+  ggplot(aes(beta, term, fill = factor(topic))) +
+  geom_col(show.legend = FALSE) +
+  facet_wrap(~topic, scales = "free_y") +
+  scale_y_reordered() +
+  labs(title = "Top 10 Terms in Each Topic",
+  x = "Beta Score",
+  y = NULL)
+
+print(top_terms_plot)
+```
+
+```{r}
+#| label: average-topic-probabilities
+# Get document-topic probabilities
+chapters_gamma <- tidy(chapters_lda, matrix = "gamma")
+
+# Separate document field back into title and chapter
+chapters_gamma <- chapters_gamma %>%
+  separate(document, c("title", "chapter"), sep = "_", convert = TRUE)
+
+# Calculate average topic probabilities per book
+book_topics <- chapters_gamma %>%
+  group_by(title, topic) %>%
+  summarise(gamma = mean(gamma)) %>%
+  ungroup()
+```
+
+The bar plot displays the ten most important words for each topic, with longer bars representing higher beta values. The topics appear to have distinct themes, with Topic 1 containing words such as "martians" and "people," (likely War of the Worlds-related) while Topics 3 and 4 include words such as "Huck," "Tom," "Pip," and "Estella" (likely Tom Sawyer- and Great Expectations-related, given the names present). The average gamma calculations summarize how strongly each topic is represented in each book, helping determine whether the model successfully distinguishes the four books. 
+
+### Deliverable 24: Audit an Interpretation Against Your Own Output
+
+I am checking the AI-generated interpretation of the LDA topics against the actual top-ten terms produced by my model. I use a table to verify which words appear in each topic and identify claims that are unsupported or incorrectly attributed to the books. I then use the terms in my own output to interpret which books are most strongly associated with each topic.
+
+```{r}
+#| label: audit-the-interpretation
+#| eval: false
+# Optional. Pull the exact top ten terms per topic into a wide table, which is
+# easier to audit against a claim than the faceted plot is. Set eval: true to run.
+top_terms %>%
+  group_by(topic) %>%
+  slice_max(beta, n = 10) %>%
+  mutate(rank = row_number()) %>%
+  select(topic, rank, term) %>%
+  pivot_wider(names_from = topic, values_from = term, names_prefix = "Topic ") %>%
+  print(n = 10)
+```
+
+When looking at the top ten terms for each topic, "people," "martians," "black," and "night" do appear under Topic 1, and "tom," "huck," and "boy" (not "boys") were in Topic 2, and "lorry" and "doctor" in Topic 3. Using the code above to verify,  "monsieur," "d'artagan," "athos," "porthos," and "mazarin" are absent from any of the top ten term lists. The terms "people," "martians," "black," and "night" are plausibly associated with The War of the Worlds, but there are some glaring issues with the other claims. For one, "lorry" is the name of a character in A Tale of Two Cities, not Great Expectations. Additionally, The Adventures of Huckleberry Finn was not one of the books included-- instead of attributing those names to Tom Sawyer, it assumed Huckleberry Finn. 
+
+What makes the original paragraph sound convincing is that it uses specific character names and recognizable words from well-known novels, making the interpretations seem credible at first glance. However, it makes assumptions based on familiarity with the books rather than checking the actual dataset and model output. Its confident wording also makes the incorrect claims sound factual, demonstrating why it is important to verify AI-generated interpretations against the evidence instead of accepting them at face value.
+
+Based on my actual output, Topic 1 is most strongly associated with The War of the Worlds, as shown by terms such as "martians," "people," "black," "smoke," "water," and "pit." Topic 2 appears to be associated with Great Expectations, based on terms such as "wemmick," "estella," "havisham," and "jaggers." Topic 3 also appears to be associated with A Tale of Two Cities, based on "lorry," "doctor," "hand," and "miss." Finally, Topic 4 appears to be associated with Tom Sawyer, based on terms such as "tom," "joe," "biddy," "pip," and "pumblechook." However, the presence of character names from different novels in the same topic suggests that the topics do not perfectly separate the books. Overall, the model identifies some recognizable themes and characters, but its results need to be interpreted carefully rather than assuming each topic represents one book perfectly.
+
+### Deliverable 25: Build the Heatmap, Classify Every Chapter, and Find the Distinctive Words
+
+I am creating a heatmap using the average gamma values to visualize how strongly each of the four topics is associated with each book. I then print and examine the top ten terms for each topic, compare the topic distributions across books, and calculate the most distinctive words for each book using TF-IDF scores to determine how well the model separates the books.
+
+```{r}
+#| label: book-topic-heatmap
+# Create book-topic heatmap
+book_topics_plot <- book_topics %>%
+  ggplot(aes(factor(topic), title, fill = gamma)) +
+  geom_tile() +
+  scale_fill_gradient(low = "white", high = "red") +
+  labs(title = "Topic Distribution Across Books",
+      x = "Topic",
+      y = "Book",
+      fill = "Gamma") +
+  theme_minimal()
+
+print(book_topics_plot)
+```
+
+```{r}
+#| label: print-top-terms-book-distribution
+# Print top terms for each topic
+print("Top terms for each topic:")
+
+top_terms %>%
+  group_by(topic) %>%
+  slice_head(n = 10) %>%
+  arrange(topic, -beta) %>%
+  print(n = 40)
+```
+
+```{r}
+#| label: print-topic-distribution-distinctive-words
+# Print topic distribution by book
+print("\nTopic distribution by book:")
+
+book_topics %>%
+  pivot_wider(names_from = topic,
+              values_from = gamma,
+              names_prefix = "Topic ") %>%
+  arrange(desc(`Topic 1`)) %>%
+  print()
+
+# Calculate and print the most distinctive words for each book
+distinctive_words <- by_chapter_word %>%
+  separate(document, c("title", "chapter"), sep = "_") %>%
+  anti_join(stop_words) %>%
+  count(title, word) %>%
+  bind_tf_idf(word, title, n) %>%
+  group_by(title) %>%
+  slice_max(tf_idf, n = 10) %>%
+  ungroup()
+
+print("\nMost distinctive words for each book:")
+
+distinctive_words %>%
+  arrange(title, desc(tf_idf)) %>%
+  print(n = 40)
+```
+
+The heatmap and topic probabilities show that Topic 1 is strongly associated with The War of the Worlds (0.999), Topic 2 with Tom Sawyer (0.861), and Topic 3 with A Tale of Two Cities (0.737). Great Expectations is more spread across Topics 2, 3, and 4, with Topic 4 having the highest probability (0.421), suggesting that the model does not separate this book as clearly. The distinctive word analysis supports these patterns, with terms such as "martians" and "woking" for The War of the Worlds, "huck" and "tom" for Tom Sawyer, "lorry" and "defarge" for A Tale of Two Cities, and "pip," "herbert," and "havisham" for Great Expectations. Overall, the results show that the model identifies recognizable book-specific vocabulary, although some topics overlap between books.
+
+
+# Part 6: String Distance and Record Linkage in R
+
+### Deliverable 26: Watch Exact Matching Fail, Then Measure the Distance
+
+I am comparing two lists of organization names in an example of why exact matching is not always effective when combining datasets. I am first performing an exact join to see how many records match as an example of this problem, then use five string similarity methods (OSA, LCS, Jaro-Winkler, cosine, and Jaccard) to measure how similar two organization names are despite differences in abbreviations, spelling, and formatting.
+
+```{r}
+#| label: build-name-lists
+# List A: as a formal registry might hold them
+registry <- tibble::tibble(
+  id_a = 1:12,
+  name_a = c(
+    "International Telecommunication Union",
+    "Internet Corporation for Assigned Names and Numbers",
+    "Internet Governance Forum",
+    "Internet Society",
+    "World Intellectual Property Organization",
+    "United Nations Educational, Scientific and Cultural Organization",
+    "World Summit on the Information Society",
+    "Internet Engineering Task Force",
+    "Organisation for Economic Co-operation and Development",
+    "African Union Commission",
+    "Association for Progressive Communications",
+    "World Wide Web Consortium"
+  )
+)
+
+# List B: as a working spreadsheet might hold them
+spreadsheet <- tibble::tibble(
+  id_b = 1:12,
+  name_b = c(
+    "Intl. Telecommunications Union (ITU)",
+    "ICANN",
+    "Internet Governance Project",
+    "The Internet Society (ISOC)",
+    "World Intellectual Property Org.",
+    "UNESCO",
+    "World Summit on Information Society",
+    "Internet Engineering Taskforce",
+    "OECD",
+    "African Union Comission",
+    "Assoc. for Progressive Communication",
+    "W3C"
+  )
+)
+
+exact <- registry %>% inner_join(spreadsheet, by = c("name_a" = "name_b"))
+cat("Rows in A:", nrow(registry), "\n")
+
+cat("Rows in B:", nrow(spreadsheet), "\n")
+
+cat("Rows an exact join returns:", nrow(exact), "\n")
+```
+
+```{r}
+#| label: distance-on-one-pair
+pair <- c("International Telecommunication Union", "Intl. Telecommunications Union (ITU)")
+
+methods <- c("osa", "lcs", "jw", "cosine", "jaccard")
+
+one_pair <- tibble::tibble(
+  method = methods,
+  similarity = vapply(methods, function(m) {
+    if (m %in% c("cosine", "jaccard")) {
+      stringsim(pair[1], pair[2], method = m, q = 2)
+    } else if (m == "jw") {
+      stringsim(pair[1], pair[2], method = m, p = 0.1)
+    } else {
+      stringsim(pair[1], pair[2], method = m)
+    }
+  }, numeric(1))
+)
+
+print(one_pair)
+```
+
+The exact join returns 0 matching rows, even though both lists contain 12 organizations, showing that differences in naming prevent exact matches. For the similarity comparison, Jaro-Winkler has the highest score (0.787)-- giving more weight to matching characters at the beginning of strings, while OSA has the lowest (0.541)-- counting character edits, so abbreviations and added characters increase the distance. 
+
+### Deliverable 27: Specify Your Matching Rule Before You Run It
+
+ I will use Jaro-Winkler because it had the highest score in the previous deliverable, giving more weight to matching characters at the beginning of strings makes it useful for identifying organization names with abbreviations and minor spelling differences.
+
+I will use 0.82 as my threshold, so any pair with a similarity score above 0.82 will be considered a match.
+
+11 out of the 12 organizations have true matches in the second list. The only pair that does not match is "Internet Governance Forum" and "Internet Governance Project," as they are different organizations rather than alternate writings of the same name.
+
+### Deliverable 28: Match the Two Lists
+
+I am creating a similarity matrix using the Jaro-Winkler method to compare every organization name in List A with every name in List B. I then identify the highest-scoring match for each organization in List A so I can evaluate how closely the two lists correspond, even when names have different abbreviations, spelling, or formatting.
+
+```{r}
+#| label: match-the-lists
+# Normalize lightly first: case and surrounding whitespace are not interesting variation, and leaving them in makes every measure look worse than it is.
+norm <- function(x) stringr::str_squish(tolower(x))
+
+# stringdistmatrix() gives the full A-by-B matrix of distances. stringsim() is elementwise over two vectors and will not do this. Jaro-Winkler distance is already on a 0 to 1 scale, so similarity is 1 minus the distance.
+dist_mat <- stringdistmatrix(norm(registry$name_a), norm(spreadsheet$name_b), method = "jw", p = 0.1)
+
+sim_mat <- 1 - dist_mat
+
+stopifnot(dim(sim_mat) == c(nrow(registry), nrow(spreadsheet)))
+
+best <- tibble::tibble(
+  id_a = registry$id_a,
+  name_a = registry$name_a,
+  best_b = apply(sim_mat, 1, which.max),
+  similarity = round(apply(sim_mat, 1, max), 3)
+) %>%
+  mutate(name_b = spreadsheet$name_b[best_b]) %>%
+  select(id_a, name_a, name_b, similarity) %>%
+  arrange(desc(similarity))
+
+print(best, n = 12)
+```
+
+The output provides the best matching organization name and its similarity score for all 12 organizations in List A. The highest similarity scores include Internet Engineering Task Force (0.994) and African Union Commission (0.992). These results make sense with a manual check of the two lists, as these organization names only have minor differences ("Taskforce" vs "Task Force", "Commission" vs "Comission"), compared to the lowest score (0.667) for "Organisation of Economic Co-operation and Development" vs the simple acronym "OECD".
+
+### Deliverable 29: Find the Match Your Threshold Got Wrong, and Count What It Costs
+
+The threshold I committed to was 0.82 to classify organization names and see what meets this requirement and is accepted. I then compare the results against a manually created truth set to identify true matches, false matches, and missed matches. I also compare other similarity measures to determine whether they rank incorrect matches lower than correct ones and evaluate how changing the threshold affects the results.
+
+```{r}
+#| label: apply-threshold
+threshold <- 0.82 
+
+accepted <- best %>% filter(similarity >= threshold)
+rejected <- best %>% filter(similarity < threshold)
+cat("Accepted at threshold", threshold, ":", nrow(accepted), "\n")
+
+cat("Rejected:", nrow(rejected), "\n\n")
+
+print(accepted, n = 12)
+
+#Raising threshold by 0.05
+threshold <- 0.87 
+
+accepted <- best %>% filter(similarity >= threshold)
+rejected <- best %>% filter(similarity < threshold)
+cat("Accepted at threshold", threshold, ":", nrow(accepted), "\n")
+
+cat("Rejected:", nrow(rejected), "\n\n")
+
+print(accepted, n = 12)
+
+```
+
+```{r}
+#| label: compare-measures-on-the-trap
+# The same two pairs under three measures. Does any of them rank them correctly?
+trap <- tibble::tribble(
+  ~a,                             ~b,
+  "Internet Governance Forum",    "Internet Governance Project", 
+  "Internet Society",             "The Internet Society (ISOC)",   
+  "African Union Commission",     "African Union Comission"
+)
+
+trap %>%
+  mutate(
+    jw = round(stringsim(norm(a), norm(b), method = "jw", p = 0.1), 3),
+    osa = round(stringsim(norm(a), norm(b), method = "osa"), 3),
+    cosine = round(stringsim(norm(a), norm(b), method = "cosine", q = 2), 3),
+    jaccard = round(stringsim(norm(a), norm(b), method = "jaccard", q = 2), 3)
+  ) %>%
+    print()
+
+```
+
+```{r}
+#| label: score-the-rule
+# The true pairs, by id. One entry in A has no true match in B at all.
+truth <- tibble::tribble(
+  ~id_a,  ~true_b,
+      1L, 1L, # ITU
+      2L, 2L, # ICANN
+      3L, NA_integer_, # Internet Governance Forum: no match in B
+      4L, 4L, # Internet Society
+      5L, 5L, # WIPO
+      6L, 6L, # UNESCO
+      7L, 7L, # WSIS
+      8L, 8L, # IETF
+      9L, 9L, # OECD
+      10L, 10L, # African Union Commission
+      11L, 11L, # APC
+      12L, 12L # W3C
+)
+
+scored <- best %>%
+  mutate(matched_b = match(name_b, spreadsheet$name_b)) %>%
+  left_join(truth, by = "id_a") %>%
+  mutate(
+    decision = if_else(similarity >= threshold, "accepted", "rejected"),
+    outcome = case_when(
+      decision == "accepted" & !is.na(true_b) & matched_b == true_b ~ "true match",
+      decision == "accepted" & (is.na(true_b) | matched_b != true_b) ~ "FALSE match",
+      decision == "rejected" & !is.na(true_b) ~ "MISSED match",
+      TRUE ~ "correctly rejected"
+    )
+  )
+
+print(count(scored, outcome))
+
+scored %>% filter(outcome %in% c("FALSE match", "MISSED match")) %>%
+  select(name_a, name_b, similarity, outcome) %>% print()
+
+```
+
+My threshold accepted 8 and rejected 4. There were 4 missed true matches and of the accepted matches, 5 are true matches and 3 are false matches-- and the error came from the organizations starting with "Internet" being mismatched and not properly assessed. This happens because Jaro-Winkler gives more weight to matching characters at the beginning of names, which was partiuclarly true for the incorrected matched "Internent Governance Forum" and "Internet Governance Project." 
+
+My original estimate was that 11 of the 12 organizations had true matches. The manually verified results show that 11 organizations do have true matches, but the matching rule does not identify all of them correctly. 
+
+Raising the threshold by 0.05 to 0.87 results in 6 being accepted and 6 rejected. For a governance database, I would prioritize avoiding false matches because incorrectly combining two different organizations could lead to inaccurate information that would be difficult to catch and fix. I would therefore favor a higher threshold and manually review uncertain matches rather than automatically linking organizations based only on similarity scores-- though verification is important regardless.
+
+### Deliverable 30: Cluster the Near-Duplicate Names
+
+I am combining the organization names from both lists into one dataset and using the Jaro-Winkler distance method to measure the similarity between every pair of names. I then apply hierarchical clustering with average linkage and cut the resulting tree at a height of 0.25 to group names that are sufficiently similar to view how it groups the names.
+
+```{r}
+#| label: cluster-the-names
+all_names <- c(registry$name_a, spreadsheet$name_b)
+
+d <- stringdistmatrix(norm(all_names), norm(all_names), method = "jw", p = 0.1)
+dimnames(d) <- list(all_names, all_names)
+
+hc_names <- hclust(as.dist(d), method = "average")
+
+par(mar = c(5, 2, 3, 22))
+plot(as.dendrogram(hc_names), horiz = TRUE, main = "Near-Duplicate Organization Names (Jaro-Winkler, average linkage)")
+
+groups <- cutree(hc_names, h = 0.25)
+tibble::tibble(name = all_names, group = groups) %>%
+  group_by(group) %>%
+  filter(n() > 1) %>%
+  arrange(group) %>%
+  print(n = 30)
+
+```
+
+The clustering successfully groups some variations of the same organization together. For example, the tibble shows Group 5 correctly places "African Union Commission" and "African Union Comission" together. However, Group 1 incorrectly combines several different organizations, including Internet Governance Forum and Internet Governance Project, showing that similar wording does not always mean two names refer to the same organization. The acronym-only entries "ICANN," "UNESCO," "W3C," and "OECD" do not group with their corresponding full organization names because they share few characters, demonstrating that character-based similarity methods cannot recognize abbreviations without additional information.
+
+# Part 7: Clustering in Python: K-Means, DBSCAN, and Hierarchical
+
+### Deliverable 31: Confirm That Python Is Actually Running
+
+I am running py_config() and importing the relevant packages to confirm Python is working properly and ready for the subsequent analysis. 
+
+```{r}
+#| label: check-python-config
+py_config()
+
+
+```
+
+```{python}
+#| label: canary-python
+import sys, sklearn, numpy, pandas, gensim, nltk
+print("Python is running.")
+print("Python     :", sys.version.split()[0])
+print("executable :", sys.executable)
+print("scikit-learn:", sklearn.__version__)
+print("numpy      :", numpy.__version__)
+print("pandas     :", pandas.__version__)
+print("gensim     :", gensim.__version__)
+print("nltk       :", nltk.__version__)
+```
+
+The output prints the following, confirming everything is running properly and showing what versions I'm working with (and that my path is correctly pointing inside my itec724 environment): 
+Python     : 3.11.11
+executable : /opt/anaconda3/envs/itec724/bin/python
+scikit-learn: 1.9.1
+numpy      : 2.4.6
+pandas     : 3.1.1
+gensim     : 4.4.0
+nltk       : 3.10.4
+
+
+### Deliverable 32: Cluster the Same Twelve Documents in Python and Compare the Languages
+
+I am using Python's scikit-learn package to cluster the same 12 synthetic documents previously analyzed in R. I apply TF-IDF vectorization and K-means clustering with three clusters, then compare the Python results with the R results and the original category labels using the ARI. This helps determine whether both programming languages produce the same clustering and how accurately either method identifies the original categories.
+
+```{python}
+#| label: python-kmeans-synthetic
+import numpy as np
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.cluster import KMeans
+from sklearn.metrics import adjusted_rand_score
+
+# The same twelve documents and the same category labels, from R
+texts_py = list(r.texts)
+cats_py = list(r.categories)
+print("Documents received from R:", len(texts_py))
+
+# TfidfVectorizer does cleaning, tf-idf weighting and L2 normalization in one object. Part 1 did those as three separate steps with tm.
+vec = TfidfVectorizer(stop_words="english", lowercase=True, norm="l2")
+Xpy = vec.fit_transform(texts_py)
+print("Matrix shape:", Xpy.shape)
+```
+
+```{python}
+#| label: compare-r-python-clusters
+km = KMeans(n_clusters=3, n_init=50, random_state=123)
+labels_py = km.fit_predict(Xpy)
+
+import pandas as pd
+print(pd.crosstab(pd.Series(cats_py, name="Category"), pd.Series(labels_py, name="Cluster")))
+
+# The R cluster assignments from Deliverable 5, pulled back across
+labels_r = [int(x) for x in r.kmeans_result["cluster"]]
+
+ari_r_py = adjusted_rand_score(labels_r, labels_py)
+ari_r_true = adjusted_rand_score(cats_py, labels_r)
+ari_py_true= adjusted_rand_score(cats_py, labels_py)
+
+print(f"R vs Python : {ari_r_py:.3f}")
+
+print(f"R vs true categories : {ari_r_true:.3f}")
+
+print(f"Python vs true cats : {ari_py_true:.3f}")
+
+```
+
+The cross-tabulation shows that both Food and Sports are divided across multiple clusters, while all four Technology documents are grouped together. The ARI between R and Python is 1.000, meaning both languages produced exactly the same clustering. However, the ARI between each model and the original categories is 0.285, indicating that neither model accurately recovered the original categories. The clustering groups documents based on word similarities rather than necessarily matching their assigned categories, and preprocessing decisions shape this. 
+
+### Deliverable 33: Load the Corpus, Build the TF-IDF Matrix, and Reduce the Dimensionality
+
+I am loading four newsgroup categories from the locally cached 20 Newsgroups dataset and converting the text into a TF-IDF matrix to measure the importance of words across documents. I then use TruncatedSVD to reduce the 5,000 features to 100 dimensions (n_components = 100) for clustering and UMAP to further reduce the data to 2D so it can be visualized.
+
+```{python}
+#| label: load-prepare-pydata
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+import scipy.sparse
+from sklearn.datasets import fetch_20newsgroups
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.cluster import KMeans, DBSCAN, AgglomerativeClustering
+from sklearn.decomposition import TruncatedSVD
+from sklearn.metrics import silhouette_score, silhouette_samples, calinski_harabasz_score
+from sklearn.preprocessing import normalize
+from scipy.cluster.hierarchy import dendrogram, linkage
+from wordcloud import WordCloud
+import umap
+import warnings
+warnings.filterwarnings('ignore')
+
+# Data Loading and Preparation
+# Loaded from the local scikit-learn cache populated in the pre-lab
+categories = ['comp.graphics', 'rec.sport.baseball', 'sci.space', 'talk.politics.guns']
+newsgroups = fetch_20newsgroups(categories=categories, remove=('headers', 'footers', 'quotes'), download_if_missing=False)
+
+# Create TF-IDF matrix
+vectorizer = TfidfVectorizer(max_features=5000, stop_words='english', max_df=0.95, min_df=2)
+
+tfidf_matrix = vectorizer.fit_transform(newsgroups.data)
+
+true_labels = newsgroups.target
+
+print("Documents:", tfidf_matrix.shape[0], " Features:", tfidf_matrix.shape[1])
+
+print("Documents per newsgroup:", np.bincount(true_labels))
+
+```
+
+```{python}
+#| label: dimensionality-reduction
+# Dimensionality Reduction for Visualization
+# Using TruncatedSVD (LSA) first
+n_components = 100
+lsa = TruncatedSVD(n_components=n_components, random_state=42)
+doc_vectors_lsa = lsa.fit_transform(tfidf_matrix)
+
+# Further reduce to 2D using UMAP for visualization
+reducer = umap.UMAP(random_state=42)
+doc_vectors_2d = reducer.fit_transform(doc_vectors_lsa)
+
+print("LSA shape:", doc_vectors_lsa.shape)
+
+print("Variance explained by 100 components:", round(float(lsa.explained_variance_ratio_.sum()), 3))
+```
+
+The output contains 2,320 documents and 5,000 features across the four newsgroups, with document counts ranging from 546 to 597 per category. The TruncatedSVD results reduce the data to 100 dimensions while retaining 20.7% (from 0.207) of the original variance. This means the reduced representation captures some of the information in the original dataset, but a substantial amount of variation is lost. 
+
+### Deliverable 34: Run K-Means and Visualize the Clusters
+
+I am using K-means clustering to group the 2,320 newsgroup documents into four clusters, since there are four original newsgroup categories. I then visualize the clusters using the two-dimensional UMAP representation, with different colors representing cluster assignments and red X marks representing the cluster centers.
+
+```{python}
+#| label: kmeans-clustering
+# K-means Clustering
+def perform_kmeans_clustering(vectors, n_clusters=4):
+    kmeans = KMeans(n_clusters=n_clusters, random_state=42, n_init=10)
+    cluster_labels = kmeans.fit_predict(vectors)
+
+    # Get cluster centers
+    if vectors.shape[1] > 2:
+        centers_2d = reducer.transform(kmeans.cluster_centers_)
+    else:
+        centers_2d = kmeans.cluster_centers_
+        
+    return kmeans, cluster_labels, centers_2d
+
+# Perform k-means clustering
+kmeans_model, kmeans_labels, centers = perform_kmeans_clustering(doc_vectors_lsa)
+print("Cluster sizes:", np.bincount(kmeans_labels))
+```
+
+```{python}
+#| label: visualize-kmeans-clusters
+# Visualize k-means clusters
+_ = plt.figure(figsize=(10, 8))
+scatter = plt.scatter(doc_vectors_2d[:, 0], doc_vectors_2d[:, 1], c=kmeans_labels, cmap='viridis', alpha=0.6)
+_ = plt.scatter(centers[:, 0], centers[:, 1], c='red', marker='x', s=200, linewidths=3)
+_ = plt.title('K-means Clustering of News Articles')
+_ = plt.colorbar(scatter)
+plt.show()
+```
+
+The cluster sizes are 1,350, 232, 424, and 314 documents, showing that the clusters are very unevenly distributed. This differs from the original newsgroup counts, which were relatively balanced, ranging from 546 to 597 documents per category, which suggests that K-means did not successfully separate the documents into their four original newsgroup categories.
+
+### Deliverable 35: Use the Elbow Method to Choose k
+
+I am using the elbow method to determine the optimal number of clusters. I calculate the K-means inertia for values of k from 1 to 10 and print/plot the results to look for an elbow, where adding more clusters produces noticeably smaller improvements.
+
+```{python}
+#| label: elbow-method
+# Elbow Method for K-means
+def plot_elbow_curve(vectors, max_k=10):
+    distortions = []
+    K = range(1, max_k+1)
+    for k in K:
+        kmeans = KMeans(n_clusters=k, random_state=42, n_init=10)
+        kmeans.fit(vectors)
+        distortions.append(kmeans.inertia_)
+
+    plt.figure(figsize=(10, 6))
+    plt.plot(K, distortions, 'bx-')
+    plt.xlabel('k')
+    plt.ylabel('Distortion')
+    plt.title('The Elbow Method for Optimal k')
+    plt.show()
+    return distortions
+
+distortions = plot_elbow_curve(doc_vectors_lsa)
+
+for k, d in enumerate(distortions, start=1):
+    print(f"k={k:2d} inertia={d:10.2f}")
+
+```
+
+Looking at the plot, there is a fairly consistent drop in the line from k = 1 through 4, and becomes noticably flatter from k = 4 to 5. This can also be verified by the numbers, with a ~10 difference between 1-4's numbers, and then ~5 difference going from 4 to 5.  Based on the plot alone, I would choose k = 4, since that is where the most noticeable bend in the curve appears. This also matches the four newsgroups we know are in the dataset. However, the elbow is not especially pronounced, and the distortion continues to decrease as k increases, so it's not the most definitive.
+
+### Deliverable 36: Hierarchical Clustering in Python
+
+I am performing hierarchical clustering on the 2,320 documents using Ward's method to group documents based on similarities in their word patterns. I am also creating a truncated dendrogram showing only the last 30 merges for easy interpretation, and then printing the cluster sizes to see the breakdown.
+
+```{python}
+#| label: hierarchical-clustering
+# Hierarchical Clustering
+def perform_hierarchical_clustering(vectors, n_clusters=4):
+    # Perform hierarchical clustering
+    hc = AgglomerativeClustering(n_clusters=n_clusters)
+    hc_labels = hc.fit_predict(vectors)
+
+    # Create linkage matrix for dendrogram
+    linkage_matrix = linkage(vectors, method='ward')
+
+    return hc, hc_labels, linkage_matrix
+
+# Perform hierarchical clustering
+hc_model, hc_labels, linkage_matrix = perform_hierarchical_clustering(doc_vectors_lsa)
+
+# Plot dendrogram, truncated to the last 30 merges so it is readable
+_ = plt.figure(figsize=(12, 8))
+dendrogram(linkage_matrix, truncate_mode='lastp', p=30, show_leaf_counts=True)
+_ = plt.title('Hierarchical Clustering Dendrogram (last 30 merges)')
+_ = plt.xlabel('Cluster size')
+_ = plt.ylabel('Distance')
+plt.show()
+
+print("Cluster sizes:", np.bincount(hc_labels))
+```
+
+The clustering produced four clusters containing 1,225, 305, 434, and 356 documents, respectively. Similar to the k-means results, one cluster is considerably larger than the others, suggesting that the documents are not being evenly separated into meaningful groups. The dendrogram becomes difficult to interpret because the large number of documents creates too many branches and merges to distinguish meaningful groupings visually. Unlike Part 3, where the smaller dataset made it possible to examine individual branches and identify clusters, this dendrogram only provides a general overview of the final merges.  Thinking back to the 6 novels from Part 3, I would estimate that a dendrogram starts becoming difficult to interpret somewhere between 20 and 50 documents because, as the number of documents increases, the branches become more crowded and individual groupings are harder to distinguish. 
+
+### Deliverable 37: DBSCAN with the Default Settings, and Finding an eps That Works
+
+I am using DBSCAN to identify clusters based on the density of documents rather than specifying the number of clusters in advance. I am also using a k-distance plot to test different eps values and determine whether adjusting the radius produces more meaningful groupings.
+
+```{python}
+#| label: dbscan-clustering
+# DBSCAN Clustering
+def perform_dbscan_clustering(vectors, eps=0.5, min_samples=5):
+    dbscan = DBSCAN(eps=eps, min_samples=min_samples)
+    dbscan_labels = dbscan.fit_predict(vectors)
+    return dbscan, dbscan_labels
+
+# Perform DBSCAN clustering with the library defaults
+dbscan_model, dbscan_labels = perform_dbscan_clustering(doc_vectors_lsa)
+
+n_noise = int((dbscan_labels == -1).sum())
+found = sorted(set(dbscan_labels) - {-1})
+print("Clusters found :", len(found), found)
+print("Points labeled noise:", n_noise, "of", len(dbscan_labels), f"({100 * n_noise / len(dbscan_labels):.1f}%)")
+
+# The cluster SIZES are what diagnose this, not the count of clusters.
+for c in found:
+    n_c = int((dbscan_labels == c).sum())
+    print(f" cluster {c}: {n_c:5d} documents ({100 * n_c / len(dbscan_labels):.1f}%)")
+
+```
+
+```{python}
+#| label: dbscan-choose-eps
+from sklearn.neighbors import NearestNeighbors
+
+k = 5
+nn = NearestNeighbors(n_neighbors=k).fit(doc_vectors_lsa)
+distances, _ = nn.kneighbors(doc_vectors_lsa)
+kth = np.sort(distances[:, k - 1])
+
+# Wrapped in a function so the plotting calls do not echo their return values. At the top level of a chunk, plt.plot() returns a list of Line2D objects and plt.xlabel() returns a Text object, and the engine prints the repr of each.
+def plot_k_distance(kth, k):
+    plt.figure(figsize=(10, 5))
+    plt.plot(kth)
+    plt.xlabel("Documents, sorted")
+    plt.ylabel(f"Distance to {k}th nearest neighbour")
+    plt.title("k-Distance Plot: the knee is a candidate eps")
+    plt.show()
+
+plot_k_distance(kth, k)
+
+for q in (0.10, 0.25, 0.50, 0.75, 0.90):
+    print(f"{int(q*100):3d}th percentile of {k}th-NN distance: {np.quantile(kth, q):.3f}")
+
+# Try a few candidate radii and see what each one finds
+for eps in [round(float(np.quantile(kth, q)), 2) for q in (0.25, 0.50, 0.75, 0.90)]:
+    _, lab = perform_dbscan_clustering(doc_vectors_lsa, eps=eps, min_samples=k)
+    nclust = len(set(lab) - {-1})
+    noise = 100 * (lab == -1).mean()
+    print(f"eps={eps:5.2f} -> {nclust:3d} clusters, {noise:5.1f}% noise")
+
+```
+
+With the default eps = 0.5, DBSCAN identified 3 clusters, with 1.7% of documents labeled as noise. However, the largest cluster contains 2,270 documents, or 97.8% of the dataset, while the other two contain only 5 and 6 documents. This represents the second failure mode, where the radius is too large and almost all documents are grouped together. 
+
+Although k-means produced four clusters, DBSCAN suggests that there are no clearly separated dense groups in the data. I would report both results to a client to provide a fuller picture and for transparency, and explain that k-means was able to divide the documents into four groups, but that does not necessarily mean meaningful clusters exist. 
+
+After testing different eps values, I would choose 0.43 because it produces 8 clusters with 11.3% noise, which seems like a reasonable balance compared to the others.
+
+### Deliverable 38: Score the Three Methods Against Each Other
+
+I am comparing k-means, hierarchical clustering, and DBSCAN using silhouette scores and ARI to see how well each method groups the documents-- silhouette for how separated the clusters are without using outside information, and ARI for comparing the clusters against the actual newsgroup categories.
+
+```{python}
+#| label: analyze-pyclusters
+def analyze_clusters(sparse_vectors, dense_vectors, labels, vectorizer, name):
+    out = {'method': name}
+    mask = labels != -1
+    n_lab = len(set(labels[mask]))
+    out['clusters'] = n_lab
+    out['noise_pct'] = round(float(100 * (~mask).mean()), 1)
+
+    if n_lab < 2:
+        out['silhouette'] = None
+        out['calinski_harabasz'] = None
+        out['note'] = f"only {n_lab} cluster(s) outside noise; both scores undefined"
+    else:
+        # cosine on the sparse tf-idf matrix directly: no dense copy needed
+        out['silhouette'] = round(float(
+            silhouette_score(sparse_vectors[mask], labels[mask], metric='cosine')), 3)
+        # this one needs dense input, so give it the 100-dim LSA vectors
+        out['calinski_harabasz'] = round(float(
+            calinski_harabasz_score(dense_vectors[mask], labels[mask])), 1)
+        out['note'] = ''
+
+    # top terms per cluster, from the tf-idf centroid
+    feature_names = np.array(vectorizer.get_feature_names_out())
+    terms = {}
+    for cid in sorted(set(labels[mask])):
+        centroid = np.asarray(sparse_vectors[labels == cid].mean(axis=0)).ravel()
+        terms[f'Cluster {cid}'] = list(feature_names[centroid.argsort()[-10:][::-1]])
+    out['top_terms'] = terms
+    return out
+
+results = [
+    analyze_clusters(tfidf_matrix, doc_vectors_lsa, kmeans_labels, vectorizer, 'k-means'),
+    analyze_clusters(tfidf_matrix, doc_vectors_lsa, hc_labels, vectorizer, 'hierarchical'),
+    analyze_clusters(tfidf_matrix, doc_vectors_lsa, dbscan_labels, vectorizer, 'DBSCAN'),
+]
+
+print(pd.DataFrame(results)[['method', 'clusters', 'noise_pct', 'silhouette', 'calinski_harabasz', 'note']].to_string(index=False))
+
+print("\nTop terms, k-means:")
+
+for cl, tl in results[0]['top_terms'].items():
+    print(f" {cl}: {', '.join(tl)}")
+```
+
+```{python}
+#| label: score-against-true-labels
+from sklearn.metrics import adjusted_rand_score, normalized_mutual_info_score
+
+for name, lab in [('k-means', kmeans_labels), ('hierarchical', hc_labels), ('DBSCAN', dbscan_labels)]:
+    ari = adjusted_rand_score(true_labels, lab)
+    nmi = normalized_mutual_info_score(true_labels, lab)
+    print(f"{name:14s} ARI={ari:6.3f} NMI={nmi:6.3f}")
+
+print()
+
+print(pd.crosstab(pd.Series([categories[i] for i in true_labels], name='Newsgroup'), pd.Series(kmeans_labels, name='k-means cluster')))
+
+```
+
+K-means scored highest on silhouette (0.008), while hierarchical clustering scored highest on ARI (0.260), meaning they were not the same method. DBSCAN performed the worst, with a silhouette score of -0.004 and an ARI of 0.000. Although hierarchical clustering best matched the actual newsgroup categories, its ARI was still relatively low, suggesting that none of the methods performed particularly well. If the actual newsgroup labels had not been available, I might have assumed k-means was the best method based on its silhouette score alone. However, this comparison shows that well-separated clusters do not necessarily represent the categories we are actually interested in.
+
+### Deliverable 39: Read the Clusters Two Ways: Word Clouds and Silhouettes
+
+ I am using word clouds and silhouette analysis to better understand the k-means clusters. The word clouds help identify the topics represented by each cluster with visual clarity/ease, while the silhouette plot shows how well individual documents fit within their assigned clusters.
+
+```{python}
+#| label: wordcloud-clusters
+# Generate Word Clouds for Clusters
+def generate_cluster_wordcloud(vectors, labels, vectorizer, cluster_id):
+    # Get documents in cluster
+    cluster_docs = vectors[labels == cluster_id]
+
+    # Get feature names
+    feature_names = vectorizer.get_feature_names_out()
+
+    # Calculate mean tfidf scores and ensure we have a dense 1D array
+    centroid = np.asarray(cluster_docs.mean(axis=0)).ravel()
+
+    # Create word frequency dictionary by pairing features with their values
+    word_freq = dict(zip(feature_names, centroid))
+
+    # Filter out non-positive values
+    word_freq = {word: score for word, score in word_freq.items() if score > 0}
+
+    # Generate word cloud
+    try:
+        wordcloud = WordCloud(width=800, height=400, background_color='white').generate_from_frequencies(word_freq)
+        plt.figure(figsize=(10, 5))
+        plt.imshow(wordcloud, interpolation='bilinear')
+        plt.axis('off')
+        plt.title(f'Word Cloud for Cluster {cluster_id}')
+        plt.show()
+    except Exception as e:
+        print(f"Error generating wordcloud for cluster {cluster_id}: {str(e)}")
+
+# Generate word clouds for the k-means clusters
+for cluster_id in sorted(set(kmeans_labels)):
+    generate_cluster_wordcloud(tfidf_matrix, kmeans_labels, vectorizer, cluster_id)
+
+```
+
+```{python}
+#| label: silhouette-analysis
+def plot_silhouette_analysis(vectors, labels):
+    plt.figure(figsize=(10, 6))
+    silhouette_avg = silhouette_score(vectors, labels)
+    sample_silhouette_values = silhouette_samples(vectors, labels)
+
+    y_lower = 10
+    for i in sorted(set(labels)):
+        ith = sample_silhouette_values[labels == i]
+        ith.sort()
+        y_upper = y_lower + ith.shape[0]
+        plt.fill_betweenx(np.arange(y_lower, y_upper), 0, ith, alpha=0.7)
+        plt.text(-0.05, y_lower + 0.5 * ith.shape[0], str(i))
+        y_lower = y_upper + 10
+
+    plt.title("Silhouette Analysis, K-Means")
+    plt.xlabel("Silhouette Coefficient")
+    plt.ylabel("Cluster")
+    plt.axvline(x=silhouette_avg, color="red", linestyle="--")
+    plt.show()
+
+    neg = (sample_silhouette_values < 0).sum()
+    print(f"Average silhouette: {silhouette_avg:.3f}")
+    print(f"Documents with a negative silhouette: {neg} "
+          f"({100 * neg / len(labels):.1f}%)")
+
+plot_silhouette_analysis(doc_vectors_lsa, kmeans_labels)
+```
+
+Clusters 1 and 3 most clearly correspond to individual newsgroups. Cluster 1 contains terms related to guns, firearms, and crime, which correspond to talk.politics.guns, while Cluster 3 contains terms related to teams, games, and pitching, which correspond to rec.sport.baseball. Cluster 0 is the most difficult to interpret because it contains more general terms rather than a clearly defined subject.
+
+According to the crosstab from Deliverable 38, Cluster 0 mixes documents from all four newsgroups, particularly sci.space, rec.sport.baseball, and talk.politics.guns. The silhouette analysis shows that 657 documents, or 28.3%, have negative silhouette values, meaning they may be closer to another cluster than the one they were assigned to. This suggests that the four clusters are not as clearly separated as they may initially appear. I would not confidently describe the corpus as having four clearly defined clusters because the low average silhouette score (0.047) and the percentage with negative silhouette values suggest that there is considerable overlap between clusters.
+
+# Part 8: Topic Modeling in Python with the Reuters Corpus
+
+### Deliverable 40: Load the Reuters Corpus and Preprocess the Documents
+
+I am loading a subset (100 documents) from the Reuters news corpus and preprocessing them by converting the text to lowercase, splitting it into individual tokens, and removing punctuation and common stop words. This prepares the documents for topic modeling by removing unnecessary words and standardizing the text so that the model can focus on meaningful terms.
+
+```{python}
+#| label: import-load-data
+# Import necessary libraries
+import nltk
+from gensim import corpora, models
+import matplotlib.pyplot as plt
+
+# Load the Reuters corpus from NLTK. Downloaded once in the pre-lab, never here.
+from nltk.corpus import reuters
+
+# Select a subset of documents for simplicity
+docs = [reuters.raw(fileid) for fileid in reuters.fileids()[:100]]
+
+print("Documents loaded:", len(docs))
+
+print("Mean length in characters:", int(sum(len(d) for d in docs) / len(docs)))
+
+```
+
+```{python}
+#| label: preprocess-data
+from nltk.tokenize import word_tokenize
+from nltk.corpus import stopwords
+import string
+
+# Built once, outside the function, and a set rather than a list
+STOP = set(stopwords.words('english'))
+PUNCT = set(string.punctuation)
+
+# Function to preprocess text
+def preprocess(text):
+    # Convert text to lowercase, tokenize, remove punctuation and stopwords
+    tokens = word_tokenize(text.lower())
+    tokens = [t for t in tokens if t not in PUNCT]
+    tokens = [t for t in tokens if t not in STOP]
+    return tokens
+
+# Preprocess each document
+processed_docs = [preprocess(doc) for doc in docs]
+
+print("Tokens in the first document:", len(processed_docs[0]))
+
+print("First 15 tokens:", processed_docs[0][:15])
+
+```
+
+The output confirms that 100 documents were successfully loaded, with an average length of 1,008 characters each. The first document contains 487 tokens after preprocessing. The first 15 tokens show that the remaining text includes meaningful and contextual terms such as "asian", "exporters", "fear", "damage", and "u.s.-japan". I would consider filtering some general words like "among" and "many" to reduce noise, which may make the topics more focused, but could also remove useful context about quantities, comparisons, and relationships being discussed in the articles.
+
+### Deliverable 41: Build the Dictionary and the Bag-of-Words Corpus
+
+I am creating a dictionary that assigns each unique word an integer ID, then converting the documents into bag-of-words vectors. I also filter out words that appear in fewer than five documents or more than 50% of documents (no_below=5, no_above=0.5) to remove rare and overly common terms that may not help distinguish topics.
+
+```{python}
+#| label: create-dictionary-corpus
+# Create a dictionary representation of the documents
+dictionary = corpora.Dictionary(processed_docs)
+print("Vocabulary before filtering:", len(dictionary))
+
+# Filter out extremes to remove noise and infrequent words
+dictionary.filter_extremes(no_below=5, no_above=0.5, keep_n=100000)
+print("Vocabulary after filtering :", len(dictionary))
+
+# Convert the dictionary to a bag-of-words corpus
+corpus = [dictionary.doc2bow(doc) for doc in processed_docs]
+print("Documents in corpus:", len(corpus))
+
+```
+
+The vocabulary decreased from 3,217 words to 316 words after filtering, while all 100 documents remained in the corpus. This means approximately 90.2% of the original vocabulary was removed, which is a significant reduction, showing how aggressively the filtering step narrows the words available for topic modeling.
+
+### Deliverable 42: Choose the Number of Topics by Coherence
+
+I am testing different numbers of topics (k) using coherence scores to determine which number produces the most meaningful and related groups of words. This provides a more evidence-based way to choose the number of topics rather than selecting one arbitrarily.
+
+```{python}
+#| label: topic-coherence-scan
+from gensim.models import CoherenceModel
+
+candidate_k = [2, 3, 4, 5, 6, 8, 10]
+scores = []
+
+for k in candidate_k:
+    m = models.LdaModel(corpus, num_topics=k, id2word=dictionary, passes=10, random_state=42)
+    cm = CoherenceModel(model=m, texts=processed_docs, dictionary=dictionary, coherence='c_v', processes=1) # see init-threads in Deliverable 31
+    scores.append(cm.get_coherence())
+    print(f"k={k:3d} coherence={scores[-1]:.4f}")
+
+_ = plt.figure(figsize=(9, 5))
+_ = plt.plot(candidate_k, scores, 'o-')
+_ = plt.xlabel("Number of topics (k)")
+_ = plt.ylabel("Coherence (c_v)")
+_ = plt.title("Topic Coherence by Number of Topics")
+plt.show()
+
+best_k = candidate_k[int(max(range(len(scores)), key=lambda i: scores[i]))]
+print("Highest coherence at k =", best_k)
+
+```
+
+The highest coherence score is 0.4006 at k = 5, making five topics the strongest result in this test--  lower than the ten topics used in the earlier version of the lab. However, since the corpus only contains 100 documents (and coherence favors smaller k with a small corpus), the highest score may not necessarily produce the most useful model. With this in mind, I would use k = 8 for the remainder of this analysis because its coherence score is high and nearly identical to k = 10, meaning the additional topics provide almost no improvement. Using eight topics keeps the model simpler while still maintaining a relatively high coherence score.
+
+### Deliverable 43: Fit the LDA Model and Name the Topics
+
+I am fitting the LDA model using the five topics selected from the coherence analysis to identify common themes across the Reuters articles by examining which words are most strongly associated with each topic. I then use the most frequent words to help me interpret and assign a name to each topic.
+
+```{python}
+#| label: apply-lda-model
+# Apply LDA model at the k chosen in Deliverable 42. Change this if your
+# judgment there differed from the raw coherence maximum.
+K = best_k
+
+lda_model = models.LdaModel(corpus, num_topics=K, id2word=dictionary, passes=10, random_state=42)
+
+# Print the topics
+for idx, topic in lda_model.print_topics(-1):
+    print(f"Topic: {idx} \nWords: {topic}\n")
+```
+
+```{python}
+#| label: name-the-topics
+import pandas as pd
+
+rows = []
+for tid in range(K):
+    words = [w for w, _p in lda_model.show_topic(tid, topn=8)]
+    rows.append({'topic': tid, 'top_words': ', '.join(words)})
+print(pd.DataFrame(rows).to_string(index=False))
+```
+
+The output identifies five topics, each with a different set of prominent words:
+- Topic 0 – International (US-Japan) Trade: Words such as "U.S.," "Japan," "trade," and "billion" suggest discussions about international trade and economic relations.
+- Topic 1 – Sugar and Commodity Markets: Words such as "sugar," "tonnes," "traders," and "tender" suggest reporting about sugar prices and commodity trading.
+- Topic 2 – Corporate and Financial Reports: Words such as "net," "loss," "qtr" and "dlrs," suggest some sort of financial reporting, although I cannot interpret "vs".
+- Topic 3 – Business and Company News: Words such as "shares," "company," "corp," and "statement" suggest general corporate news and business announcements.
+- Topic 4 – This one is the haredest to name: Words such as "mln," "dlrs," "quarter," and "billion" suggest some sort of financial reporting, although it is less clear than Topics 2 or 1 that provide some additional context ("sugar"/"trade" and "loss"/"net") beyond numbers. I also cannot interpret "stg".
+
+### Deliverable 44: Build the Document-Topic Matrix and Classify the Documents
+
+I am creating a DTM that shows the probability of each document belonging to each of the five topics. I first check that each row sums to 1 to confirm that the probabilities are correctly calculated, then use the highest probability to assign each document to its most likely topic.
+
+```{python}
+#| label: document-topic-matrix
+import numpy as np
+
+gamma = np.zeros((len(corpus), K))
+for i, bow in enumerate(corpus):
+    for tid, p in lda_model.get_document_topics(bow, minimum_probability=0.0):
+        gamma[i, tid] = p
+
+gamma_df = pd.DataFrame(gamma, columns=[f"Topic {t}" for t in range(K)])
+print(gamma_df.head(10).round(3).to_string())
+print("\nRow sums (should all be 1):", np.round(gamma.sum(axis=1)[:5], 3))
+```
+
+```{python}
+#| label: classify-documents
+assigned = gamma.argmax(axis=1)
+confidence = gamma.max(axis=1)
+
+print("Documents per topic:", np.bincount(assigned, minlength=K))
+print(f"Mean confidence: {confidence.mean():.3f}")
+print(f"Documents above 0.8: {(confidence > 0.8).sum()} of {len(confidence)}")
+
+# Read the single most confident document for each topic and judge the label yourself
+for tid in range(K):
+    idx = [i for i in range(len(assigned)) if assigned[i] == tid]
+    if not idx:
+        print(f"\nTopic {tid}: no documents assigned")
+        continue
+    top = max(idx, key=lambda i: confidence[i])
+    print(f"\nTopic {tid}, most confident document (gamma={confidence[top]:.3f}):")
+    print(" ", ' '.join(docs[top].split())[:300], "...")
+```
+
+The first five row sums are all 1., confirming that the topic probabilities are valid distributions. Among the first ten documents, five have a topic probability above 0.8 (Documents 0, 1, 3, 5, and 9), indicating confident assignments. The other five have less certain assignments, with probabilities divided between multiple topics.
+
+The most confident documents generally align with the names I provided in the previous deliverable, with a bit more detail:
+- Topic 0 – U.S.-Japan Trade: The document discusses trade tensions between the U.S. and Japan and their potential economic impact.
+- Topic 1 – European Sugar Trade and UK Intervention: The document focuses on sugar sales, export rebates, and European trade.
+- Topic 2 – Corporate Financial Results: The document reports quarterly earnings, profits, losses, and sales for "Helen of Troy Corp".
+- Topic 3 – Corporate Business and Legal Disputes: The document discusses lawsuits involving a company's shares and a proposed buyback.
+- Topic 4 – International Trade and Economic Reports: The document discusses Thailand's trade deficit, imports, and economic activity-- this was the hardest one to name previously, and this document clarifies the context of terms like "billion."
+
+### Deliverable 45: Visualize the Topics and Compare the Two Topic Models
+
+I am using pyLDAvis to create an interactive visualization of the LDA model so I can examine how the topics relate to one another. The intertopic distance map helps identify topics that overlap or are too similar, which can indicate that the model has divided one subject into multiple topics. 
+
+```{python}
+#| label: visualize-lda-topics
+try:
+    import pyLDAvis
+    import pyLDAvis.gensim_models as gensimvis
+
+    # Prepare visualization of the topics
+    vis = gensimvis.prepare(lda_model, corpus, dictionary)
+
+    # Save the visualization to an HTML file
+    pyLDAvis.save_html(vis, 'lda_visualization.html')
+    print("Wrote lda_visualization.html. Open it in a browser.")
+except ImportError:
+    print("pyLDAvis is not installed in this environment, so this step was skipped.")
+    print("Install it with: pip install pyLDAvis")
+except Exception as e:
+    print("pyLDAvis failed to build the visualization:", type(e).__name__, e)
+```
+
+Topics 1, 2, and 3 in the interactive map all overlap with each other (individually and all together)-- these were Topics 0, 3, and 4 in Deliverable 43, respectively-- which focus on U.S.-Japan trade, corporate business and legal disputes, and international trade and economic reports. Their word lists share several general business and economic terms, such as "mln," "pct," "billion," and "would," so the overlap makes sense. This suggests that the model may be dividing related economic and business subjects into separate topics rather than identifying completely distinct themes. 
+
+I found Python's gensim workflow easier to inspect because it provides direct methods for viewing topic word lists and document-topic probabilities. R's topicmodels workflow required additional steps to convert the results into beta and gamma tables.
+
+One default I would want to investigate further is eta because I did not choose its value myself, and I would want to understand how it influences the topics the model identifies and whether a different value could produce more meaningful or accurate results.
+
+I had more confidence in the Part 5 evaluation because the known book provided an external reference for checking whether the model identified meaningful groups. In the Reuters analysis, coherence and manually reading the topics provided useful evidence, but gave me less confidence in comparison. To perform the same evaluation as Part 5, I would need known category labels for the Reuters documents to compare against the model's topic assignments.
+
+# Part 9: Topic Modeling Sanity Check in Python
+
+### Deliverable 46: Pass the Chapter Data from R and Build the Document-Term Matrix
+
+I am transferring the chapter data from R into Python so both languages can perform topic modeling on the exact same documents. I then use Python's CountVectorizer to create a DTM and tokenize, counting the words in each chapter while removing stop words and filtering out very common and infrequent terms.
+
+```{r}
+#| label: build-chapter-docs
+chapter_docs <- by_chapter %>%
+  group_by(title, chapter) %>%
+  summarise(text = paste(text, collapse = " "), .groups = "drop") %>%
+  mutate(document = paste(title, chapter, sep = "_")) %>%
+  filter(nchar(text) > 500) # drop fragments that are not really chapters
+
+cat("Chapters:", nrow(chapter_docs), "\n")
+
+print(count(chapter_docs, title))
+```
+
+```{python}
+#| label: receive-chapter-docs
+chap = r.chapter_docs
+print("Type received from R:", type(chap).__name__)
+print("Shape:", chap.shape)
+print(chap['title'].value_counts())
+
+chapter_text = chap['text'].tolist()
+chapter_book = chap['title'].tolist()
+print("Chapters received:", len(chapter_text))
+```
+
+```{python}
+#| label: chapter-dtm-python
+from sklearn.feature_extraction.text import CountVectorizer
+
+cv = CountVectorizer(stop_words='english', max_df=0.5, min_df=5)
+chap_dtm = cv.fit_transform(chapter_text)
+
+print("Document-term matrix:", chap_dtm.shape)
+print("Vocabulary size:", len(cv.vocabulary_))
+```
+
+The output confirms that all 170 chapters were successfully transferred. Printing the output shows 170 chapters (62 for Great Expectations, 45 for Tale of Two Cities, 36 for Tom Sawyer, and 27 for The War of the Worlds). Deliverable 21 had 204 chapters (62 for Great Expectations, 45 for Tale of Two Cities, 70 for Tom Sawyer, and 27 for The War of the Worlds). Looking at the DTM matrix, Deliverable 21 had 18,304, compared to this deliverable's vocabulary size of 5,002. Chapter-wise, they both had the same except for Tom Sawyer, for which Deliverable 21's pipeline had more-- and term-wise also kept significantly more terms.
+
+### Deliverable 47: Fit a Four-Topic Model
+
+I am fitting an LDA model in Python using four topics (because of the four different novels) to identify groups of words that frequently appear together and determine whether the model can correctly distinguish which chapters belong to each novel based on their vocabulary.
+
+```{python}
+#| label: chapter-lda-python
+from sklearn.decomposition import LatentDirichletAllocation
+
+lda_chap = LatentDirichletAllocation(n_components=4, random_state=1234, learning_method='batch', max_iter=25)
+chap_gamma = lda_chap.fit_transform(chap_dtm)
+
+terms = np.array(cv.get_feature_names_out())
+for t in range(4):
+    top = terms[lda_chap.components_[t].argsort()[-12:][::-1]]
+    print(f"Topic {t}: {', '.join(top)}")
+```
+
+Looking at the four lists, I expect the following:
+- Topic 0: The War of the Worlds: Words such as "martians," and "martian" relate to the space-related topic of the novel.
+- Topic 1: Great Expectations: Names such as "Pip," "Herbert," "Havisham," and "Estella" are characters from the novel.
+- Topic 2: A Tale of Two Cities: Names such as "Lorry," "Defarge," and "Manette" are characters from the novel.
+- Topic 3: Tom Sawyer: Names such as such as "Tom," and "Huck" are characters from the novel.
+
+### Deliverable 48: Score the Chapter Recovery in Both Languages
+
+I am comparing how accurately the R and Python LDA models recovered the four original novels by assigning each chapter to its most likely topic and checking whether that topic corresponds to the chapter's actual book. I use accuracy to measure the percentage of chapters assigned to the correct book and the ARI to compare the overall topic groupings against the original book labels.
+
+```{python}
+#| label: score-recovery-python
+import pandas as pd
+from sklearn.metrics import adjusted_rand_score
+
+assign = chap_gamma.argmax(axis=1)
+res = pd.DataFrame({'book': chapter_book, 'topic': assign})
+
+print(pd.crosstab(res['book'], res['topic']))
+
+# name each topic after its majority book, then count correct placements
+topic_to_book = res.groupby('topic')['book'].agg(lambda s: s.value_counts().idxmax())
+res['predicted'] = res['topic'].map(topic_to_book)
+
+acc_py = (res['predicted'] == res['book']).mean()
+ari_py = adjusted_rand_score(res['book'], res['topic'])
+
+print(f"\nChapters placed in the correct book: {acc_py:.1%}")
+print(f"Adjusted Rand index vs the true book: {ari_py:.3f}")
+
+if topic_to_book.nunique() < 4:
+    print("\nNote: two or more topics share a majority book, so at least one book")
+    print("has no topic of its own. Accuracy alone will hide this; the crosstab shows it.")
+```
+
+```{r}
+#| label: score-recovery-r
+r_assign <- chapters_gamma %>%
+  group_by(title, chapter) %>%
+  slice_max(gamma, n = 1, with_ties = FALSE) %>%
+  ungroup() %>%
+  select(title, chapter, topic)
+
+print(table(Book = r_assign$title, Topic = r_assign$topic))
+
+topic_book <- r_assign %>%
+    count(topic, title) %>%
+    group_by(topic) %>%
+    slice_max(n, n = 1, with_ties = FALSE) %>%
+    ungroup() %>%
+    select(topic, predicted = title)
+
+r_scored <- r_assign %>% left_join(topic_book, by = "topic")
+acc_r <- mean(r_scored$predicted == r_scored$title)
+
+cat(sprintf("\nR: chapters placed in the correct book: %.1f%%\n", 100 * acc_r))
+
+cat("Distinct books claimed by a topic:", dplyr::n_distinct(topic_book$predicted), "of 4\n")
+
+```
+
+The Python model correctly classified 94.7% of chapters, with an ARI of 0.848, indicating strong agreement between its topic assignments and the actual books. The crosstab shows that The War of the Worlds and Tom Sawyer each had their own dedicated topic, while Great Expectations and A Tale of Two Cities had a small number of chapters assigned to other topics. However, each book still had its own dominant topic, meaning no two books shared the same majority topic.
+
+Compared with R's accuracy of 73.5%, Python performed substantially better at recovering the original book groupings. R also gave each of the four books its own majority topic, but its assignments were less accurate overall. 
+
+### Deliverable 49: Account for the Difference
+
+The difference in recovery rates is likely caused by a combination of preprocessing and model estimation choices. Although both models use the same chapters, Python excludes shorter chapters, removes additional terms based on document frequency, and uses a different stop word list and estimation algorithm than R. These differences mean the models are not learning from exactly the same vocabulary or fitting the topics in exactly the same way.
+
+I think term filtering is the most likely to account for the largest part of the gap because removing infrequent and overly common words may leave a more focused vocabulary, making it easier for the model to identify words that distinguish each novel-- but there are also dangers of over-filtering. The different stop word lists and estimation methods could also contribute to some differences, as well as Python dropping shorter chapters. To confirm this, I would rerun the Python model with min_df and max_df filtering disabled, keeping everything else the same. If its accuracy drops noticeably from 94.7%, that would suggest term filtering played a significant role in its stronger recovery rate.
+
+# Part 10: String Distance and Record Linkage in Python
+
+### Deliverable 50: Compute the Same Distances in Python
+
+I am comparing two organization names using several string distance and similarity methods in Python to see how each method evaluates differences in spelling, abbreviations, and wording.
+
+```{python}
+#| label: python-string-distance
+import jellyfish
+from rapidfuzz import fuzz, process, distance as rf_distance
+a = "International Telecommunication Union"
+b = "Intl. Telecommunications Union (ITU)"
+
+print(f"{'measure':28s} {'value':>8s}")
+print("-" * 38)
+print(f"{'levenshtein (raw edits)':28s} {jellyfish.levenshtein_distance(a, b):8d}")
+print(f"{'damerau-levenshtein':28s} {jellyfish.damerau_levenshtein_distance(a, b):8d}")
+print(f"{'jaro':28s} {jellyfish.jaro_similarity(a, b):8.3f}")
+print(f"{'jaro-winkler':28s} {jellyfish.jaro_winkler_similarity(a, b):8.3f}")
+print(f"{'rapidfuzz ratio':28s} {fuzz.ratio(a, b):8.1f}")
+print(f"{'rapidfuzz partial_ratio':28s} {fuzz.partial_ratio(a, b):8.1f}")
+print(f"{'rapidfuzz token_sort_ratio':28s} {fuzz.token_sort_ratio(a, b):8.1f}")
+print(f"{'rapidfuzz token_set_ratio':28s} {fuzz.token_set_ratio(a, b):8.1f}")
+print(f"{'soundex a / b':28s} {jellyfish.soundex(a)} / {jellyfish.soundex(b)}")
+```
+
+The rapidfuzz partial_ratio is the highest at 82.5, meaning it rewards the similarity of matching portions of the two strings, even when one string contains additional or different wording. In this case, it recognizes the shared terms "Telecommunication(s) Union" without requiring the entire organization names to match. The other three RapidFuzz ratios are all 76.7, showing that they are less forgiving of the differences between the full strings.
+
+### Deliverable 51: Compare R and Python on the Same Pairs
+
+I am comparing Jaro-Winkler similarity scores across R and Python using the same four pairs of organization names. I am checking whether the two languages produce consistent results and whether differences in their default parameters affect the similarity scores. 
+
+```{python}
+#| label: compare-jw-across-languages
+import pandas as pd
+
+pairs = [("Internet Governance Forum", "Internet Governance Project"), ("Internet Society", "The Internet Society (ISOC)"), ("African Union Commission", "African Union Comission"), ("International Telecommunication Union", "Intl. Telecommunications Union (ITU)")]
+
+rows = []
+for x, y in pairs:
+    rows.append({
+        'a': x[:34], 'b': y[:34],
+        'jellyfish_jw': round(jellyfish.jaro_winkler_similarity(x.lower(), y.lower()), 3),
+        'rapidfuzz_jw': round(rf_distance.JaroWinkler.similarity(x.lower(), y.lower()), 3),
+    })
+jw_py = pd.DataFrame(rows)
+print(jw_py.to_string(index=False))
+```
+
+```{r}
+#| label: compare-jw-r-side
+tibble::tribble(
+  ~a, ~b,
+  "Internet Governance Forum", "Internet Governance Project",
+  "Internet Society", "The Internet Society (ISOC)",
+  "African Union Commission", "African Union Comission",
+  "International Telecommunication Union", "Intl. Telecommunications Union (ITU)"
+) %>%
+  mutate(
+    stringdist_jw = round(stringsim(tolower(a), tolower(b), method = "jw", p = 0.1), 3),
+    stringdist_jw_p0 = round(stringsim(tolower(a), tolower(b), method = "jw", p = 0), 3)
+  ) %>%
+  select(a, stringdist_jw, stringdist_jw_p0) %>%
+  print()
+
+```
+
+The output shows, together (in order: stringdist_jw- R's Jaro-Winkler score (p=0.1), stringdist_jw_p0-  R's plain Jaro score (p=0), jellyfish_jw- Python's Jaro-Winkler score):
+- Internet Governance Forum: 0.930, 0.883, 0.930
+- Internet Society: 0.718, 0.718, 0.718
+- African Union Commission: 0.992, 0.986, 0.992
+- International Telecommunication: 0.812, 0.731, 0.816
+
+The R and Python Jaro-Winkler scores are very close, with only a 0.004 difference on the fourth pair. For the false match in row one, both libraries produce exactly 0.930, so there is no difference between them on that pair. R's plain Jaro score for that same pair is lower at 0.883.
+
+Even though the libraries produce similar results here, their implementations and parameters can affect similarity scores. A threshold chosen in one library should not automatically be applied in another, and it is important to specify the similarity measure, library, parameters, and threshold so that someone else can reproduce the results.
+
+### Deliverable 52: Match the Two Lists with rapidfuzz, and Block the Comparison
+
+I am using RapidFuzz's token_set_ratio to find the closest match for each name in the two lists. I then apply blocking using the first letter of each name to reduce the number of comparisons. This makes matching more efficient, but introduces the risk of missing genuine matches when two names begin with different letters.
+
+```{python}
+#| label: rapidfuzz-match-lists
+names_a = [str(x) for x in r.registry['name_a']]
+names_b = [str(x) for x in r.spreadsheet['name_b']]
+
+rows = []
+for nm in names_a:
+    match, score, idx = process.extractOne(nm.lower(), [x.lower() for x in names_b], scorer=fuzz.token_set_ratio)
+    rows.append({'name_a': nm, 'name_b': names_b[idx], 'score': score})
+
+py_matches = pd.DataFrame(rows).sort_values('score', ascending=False)
+print(py_matches.to_string(index=False))
+```
+
+```{python}
+#| label: blocking-demo
+from collections import defaultdict
+
+def block_key(s):
+    return s.strip().lower()[:1]
+
+blocks = defaultdict(list)
+for i, nm in enumerate(names_b):
+    blocks[block_key(nm)].append(i)
+
+compared, found = 0, []
+for nm in names_a:
+    cand = blocks.get(block_key(nm), [])
+    compared += len(cand)
+    if not cand:
+        found.append({'name_a': nm, 'name_b': None, 'score': 0})
+        continue
+    best_i, best_s = None, -1
+    for j in cand:
+        s = fuzz.token_set_ratio(nm.lower(), names_b[j].lower())
+        if s > best_s:
+            best_i, best_s = j, s
+    found.append({'name_a': nm, 'name_b': names_b[best_i], 'score': best_s})
+
+full = len(names_a) * len(names_b)
+print(f"Pairs compared with blocking: {compared} of {full} "
+      f"({100 * compared / full:.1f}%)")
+print(pd.DataFrame(found).to_string(index=False))
+```
+
+The initial matching results show that token_set_ratio correctly identifies several matches, including Internet Society (100.00000) and African Union Commission (97.872340). It identifies some matches that Jaro-Winkler handled poorly because of differences in word order or additional words, but also introduces new mistakes. For example, it matches Internet Corporation for Assigned Names and Numbers with Internet Engineering Taskforce (51.851852), even though these are different organizations.
+
+After applying blocking, only 35 of 144 possible comparisons (24.3%) were performed, meaning 75.7% of comparisons were avoided. It made some genuine matches unreachable because their names begin with different letters, like UNESCO and OECD with their full names. A second block key could use organization acronyms or normalized name abbreviations instead of the first letter, allowing UNESCO and OECD to be considered. 
+
+### Deliverable 53: Cluster the Near-Duplicates and Reconcile the Two Match Sets
+
+I am using hierarchical clustering to group organization names that are similar enough to potentially represent duplicate records. I am then comparing these Python results with the R results from Deliverable 30.
+
+```{python}
+#| label: python-dedup-cluster
+import numpy as np
+from scipy.cluster.hierarchy import linkage, fcluster
+from scipy.spatial.distance import squareform
+
+all_names = names_a + names_b
+n = len(all_names)
+
+d = np.zeros((n, n))
+for i in range(n):
+    for j in range(i + 1, n):
+        sim = fuzz.token_set_ratio(all_names[i].lower(), all_names[j].lower()) / 100.0
+        d[i, j] = d[j, i] = 1 - sim
+
+Z = linkage(squareform(d), method='average')
+groups = fcluster(Z, t=0.25, criterion='distance')
+
+out = pd.DataFrame({'name': all_names, 'group': groups})
+print(out[out.groupby('group')['name'].transform('size') > 1]
+      .sort_values('group').to_string(index=False))
+```
+
+```{python}
+#| label: reconcile-match-sets
+r_best = r.best # the Jaro-Winkler matches from Deliverable 28
+r_pairs = {(str(a), str(b)) for a, b in zip(r_best['name_a'], r_best['name_b'])}
+p_pairs = {(str(a), str(b)) for a, b in zip(py_matches['name_a'], py_matches['name_b'])}
+
+print("Pairs both methods agree on :", len(r_pairs & p_pairs))
+print("R only :", len(r_pairs - p_pairs))
+print("Py only :", len(p_pairs - r_pairs))
+
+print("\nDisagreements:")
+for a in sorted({x[0] for x in r_pairs ^ p_pairs}):
+    rb = next((b for x, b in r_pairs if x == a), None)
+    pb = next((b for x, b in p_pairs if x == a), None)
+    print(f" {a[:40]:42s} R -> {str(rb)[:30]:32s} Py -> {str(pb)[:30]}")
+```
+
+Comparing the Python clustering results with Deliverable 30 in R, both methods agree on groups like the African Union Commission and Association for Progressive Communications groups. However, they disagree on the Internet-related organizations, as R placed several different organizations, including Internet Society, Internet Governance Forum, and Internet Engineering Task Force, into the same cluster, while Python kept them in separate clusters. 
+
+R also successfully grouped ICANN with its full name, which Python failed to do. For individual matches, the methods agree on 9 of 12 pairs, with three disagreements each. Python correctly matches Internet Society with The Internet Society (ISOC), while R correctly matches the United Nations Educational, Scientific and Cultural Organization with UNESCO. Neither correctly matches the World Wide Web Consortium. 
+
+For a governance database, I would use one method's matches as a starting point and manually review every disagreement before accepting it. This is preferable to taking only the matches both methods agree on, which could miss genuine duplicates, or taking the union, which could incorrectly merge unrelated organizations. The trade-off is that manual review takes more time and resources, but it provides greater confidence that distinct organizations are not mistakenly combined.
+
+# Part 11: Specify, Generate, Verify
+
+### Deliverable 54: Write Your Specification
+
+Task 1: Cluster the Associated Press corpus from Part 4 and report whether the clusters correspond
+to the topics your LDA model found.
+
+- What the output must be. An LDA document-topic matrix (ap_documents), with 2,246 rows (one per AP document-topic combination for 8 topics) and 3 columns: document, topic, and gamma.
+- What would count as success. Success would mean that the clustering produces distinct groups of AP documents and that those groups show a recognizable relationship with the eight topics identified by the original LDA model. I would expect documents with similar topic distributions to be grouped together.
+- What would count as failure. The code could run successfully but produce clusters that do not correspond to the topics identified by LDA. The clustering could place most documents into one or two groups instead of identifying meaningful differences.
+- What you expect to see. Based on Part 4, I expect the clustering to identify groups similar to the eight topics found by LDA. For example, documents discussing financial markets and oil prices may group together, while documents focused on politics, government, and international relations may form other groups. I expect some documents to fall into clusters that combine related subjects rather than matching the LDA topics exactly.
+
+### Deliverable 55: Generate the Code
+
+I gave ChatGPT the following prompt to tackle Task 1: 
+
+I want to use a clustering algorithm to group the AP documents based on similarities in their word usage and then compare those clusters with the 8 topics identified by my LDA model.
+
+Generate R code that:
+1. Extract the document-topic probability matrix (`ap_documents`) using `tidy(ap_lda, matrix = "gamma")` so it contains the columns `document`, `topic`, and `gamma` across the 2,246 documents and 8 topics.
+2. Pivot `ap_documents` wider into a document-by-topic matrix (`document` as row identifier, `topic` 1–8 as columns filled with `gamma` values).
+3. Run clustering on the document-topic probability profiles (for example, Euclidean distance with Ward's linkage `hclust(..., method = "ward.D2")` cut into `k = 8` clusters, or `kmeans(..., centers = 8, nstart = 25)`), and attach the assigned cluster IDs back to the document-level data.
+4. Summarize and compare the resulting clusters against the LDA topic probabilities—such as computing mean `gamma` per topic within each cluster and a cross-tabulation of cluster assignments against each document's highest-`gamma` (dominant) topic—to see whether clusters align with the 8 LDA topics or group related subjects together.
+
+```{r}
+#| label: genai-generated-code
+#| eval: true
+library(tidyverse)
+library(tidytext)
+
+# Extract document-topic probabilities
+ap_documents <- tidy(ap_lda, matrix = "gamma")
+
+# Inspect the resulting data
+glimpse(ap_documents)
+
+# Check dimensions
+dim(ap_documents)
+
+# Pivot into document-by-topic format
+ap_cluster_matrix <- ap_documents %>%
+  pivot_wider(
+    names_from = topic,
+    values_from = gamma,
+    names_prefix = "topic_"
+  )
+
+# Inspect the matrix
+glimpse(ap_cluster_matrix)
+
+# Create numeric matrix for clustering
+ap_cluster_numeric <- ap_cluster_matrix %>%
+  select(starts_with("topic_")) %>%
+  as.matrix()
+
+# Verify the dimensions of the document-topic matrix
+dim(ap_cluster_numeric)
+
+# Calculate Euclidean distances
+ap_cluster_dist <- dist(ap_cluster_numeric, method = "euclidean")
+
+# Perform hierarchical clustering
+ap_cluster_hclust <- hclust(ap_cluster_dist, method = "ward.D2")
+
+# Divide documents into 8 clusters
+ap_cluster_assignments <- cutree(ap_cluster_hclust, k = 8)
+
+# Attach cluster assignments to documents
+ap_cluster_matrix <- ap_cluster_matrix %>%
+  mutate(cluster = factor(ap_cluster_assignments))
+
+# Inspect cluster assignments
+table(ap_cluster_matrix$cluster)
+
+# Calculate mean topic probabilities within each cluster
+ap_cluster_means <- ap_cluster_matrix %>%
+  group_by(cluster) %>%
+  summarise(
+    across(starts_with("topic_"), mean),
+    document_count = n(),
+    .groups = "drop"
+  )
+
+# View results
+ap_cluster_means
+
+# Identify each document's dominant LDA topic
+ap_cluster_dominant <- ap_documents %>%
+  group_by(document) %>%
+  slice_max(gamma, n = 1, with_ties = FALSE) %>%
+  ungroup() %>%
+  select(document, dominant_topic = topic)
+
+# Combine dominant topics with cluster assignments
+ap_cluster_comparison <- ap_cluster_matrix %>%
+  select(document, cluster) %>%
+  left_join(ap_cluster_dominant, by = "document")
+
+# Cross-tabulate clusters and dominant topics
+ap_cluster_table <- table(
+  Cluster = ap_cluster_comparison$cluster,
+  Dominant_Topic = ap_cluster_comparison$dominant_topic
+)
+
+ap_cluster_table
+
+# Convert cross-tabulation into a data frame
+ap_cluster_df <- as.data.frame(ap_cluster_table)
+
+# Plot cluster-topic relationships
+ggplot(
+  ap_cluster_df,
+  aes(
+    x = Dominant_Topic,
+    y = Cluster,
+    fill = Freq
+  )
+) +
+  geom_tile(color = "white") +
+  scale_fill_gradient(low = "white", high = "steelblue") +
+  labs(
+    title = "Comparison of Hierarchical Clusters and LDA Topics",
+    x = "Dominant LDA Topic",
+    y = "Hierarchical Cluster",
+    fill = "Documents"
+  ) +
+  theme_minimal()
+
+plot(
+  ap_cluster_hclust,
+  labels = FALSE,
+  hang = -1,
+  main = "Hierarchical Clustering of AP Documents",
+  xlab = "Documents",
+  sub = ""
+)
+
+rect.hclust(ap_cluster_hclust, k = 8, border = 2:9)
+
+```
+
+Before running the AI-generated code, I made changes to prevent it from overwriting objects I had already created in Part 4. In particular, I used the prefix ap_cluster_ to distinguish them from objects used in earlier parts of the lab.
+
+### Deliverable 56: Verify Against Your Own Data
+
+For this deliverable, I am verifying that my clustering results meet the expectations I described in Deliverable 54. I will check that the document-topic matrix has the correct dimensions, that the clustering produces eight distinct groups, and that the clusters show meaningful relationships with the original eight LDA topics. I will also check whether the clusters are too heavily concentrated in only one or two groups and compare the results with a document I examined in Part 4.
+
+```{r}
+#| label: genai-verification
+#| eval: true
+# Shape
+# Check original document-topic matrix
+dim(ap_documents)
+
+stopifnot(
+  nrow(ap_documents) == 17968,
+  ncol(ap_documents) == 3
+)
+
+# Check document-by-topic matrix
+dim(ap_cluster_numeric)
+
+stopifnot(
+  nrow(ap_cluster_numeric) == 2246,
+  ncol(ap_cluster_numeric) == 8
+)
+
+# Check that eight clusters were created
+length(unique(ap_cluster_assignments))
+
+stopifnot(
+  length(unique(ap_cluster_assignments)) == 8
+)
+
+# Success condition
+# Examine average topic probabilities within each cluster
+ap_cluster_means
+
+# Identify the strongest average topic in each cluster
+ap_cluster_means %>%
+  pivot_longer(
+    cols = starts_with("topic_"),
+    names_to = "topic",
+    values_to = "average_gamma"
+  ) %>%
+  group_by(cluster) %>%
+  slice_max(average_gamma, n = 1) %>%
+  ungroup()
+
+# Examine cluster relationships with dominant LDA topics
+ap_cluster_table
+
+#Uneven clusters?
+# Count documents in each cluster
+table(ap_cluster_matrix$cluster)
+
+# Calculate the percentage of documents in each cluster
+ap_cluster_matrix %>%
+  count(cluster) %>%
+  mutate(
+    percentage = round(n / sum(n) * 100, 2)
+  )
+
+#LDA topic correspondence
+# Examine the percentage of dominant topics represented within each cluster
+prop.table(ap_cluster_table, margin = 1) * 100
+
+#Doc 6 check
+# Examine Document 6's topic probabilities
+# and its assigned cluster
+ap_cluster_matrix %>%
+  filter(document == 6) %>%
+  select(
+    document,
+    cluster,
+    starts_with("topic_")
+  )
+
+# Review the original words in Document 6
+tidy(AssociatedPress) %>%
+  filter(document == 6) %>%
+  arrange(desc(count)) %>%
+  print(n = 15)
+```
+
+The output confirmed that the data had the correct dimensions, with 17,968 rows and 3 columns in ap_documents, and 2,246 rows and 8 columns in the document-topic matrix. The clustering successfully produced eight clusters, and the average topic probabilities showed that each cluster was strongly associated with one of the original LDA topics. I also checked the cluster sizes and found that they were reasonably distributed, ranging from 165 to 406 documents, rather than having most documents concentrated in only one or two clusters. To check whether the clustering results were meaningful, I compared the clusters with the dominant LDA topics and found strong alignment. Finally, I examined Document 6, which I had previously read in Part 4. Its highest topic probability was Topic 2 (0.803), and it was assigned to Cluster 2, which was also strongly associated with Topic 2. Overall, the verification checks showed that the clustering met the specifications and produced meaningful results.
+
+### Deliverable 57: Report What You Found
+
+The AI-generated code successfully met most of the requirements in my specification. It extracted the document-topic probabilities from the existing ap_documents object, converted them into a document-by-topic matrix with 2,246 rows and 8 topic columns, and used hierarchical clustering to create eight clusters. It also calculated average topic probabilities and compared the clusters with the dominant LDA topics. The results showed strong relationships between the clusters and the original eight LDA topics.
+
+One assumption the AI made was choosing Euclidean distance and Ward's linkage (ward.D2) for the hierarchical clustering without explaining why those methods were selected. It also set the number of clusters to eight to match the number of LDA topics. Although this matched my expectations, it was still a parameter choice that could have been explained. The code did not introduce a new random seed, which was appropriate because hierarchical clustering with this method does not require one.
+
+Writing the specification first helped me recognize that successfully running the code did not automatically mean the results were meaningful. Without the verification steps, I might have overlooked whether the clusters actually corresponded to the original LDA topics or whether most documents had been placed into only a few groups. By checking the cluster averages, cross-tabulation, and Document 6 from Part 4, I was able to confirm that the clusters showed strong relationships with the original topics. This demonstrated the importance of checking the results rather than simply assuming AI-generated code is correct.
+
+\*\*\* End of Lab \*\*\*

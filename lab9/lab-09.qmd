@@ -1,0 +1,1056 @@
+---
+title: "Lab 9: Unsupervised Machine Learning - Clustering, Topic Modeling, and String Distance in R and Python"
+author: "Your Name"
+date: today
+format:
+  html:
+    self-contained: true
+    code-overflow: wrap
+  pdf:
+    pdf-engine: lualatex
+    titlepage: true
+    toc: true
+    toc-depth: 3
+    code-block-wrap: true
+execute:
+  freeze: false
+  echo: true
+  warning: false
+  message: false
+editor: source
+---
+
+# Introduction
+
+Write a short paragraph introducing this lab in your own words: what you expect to
+learn, and what you already suspect will be hard. This is here to get you practising
+literate programming from the first line rather than from the first deliverable.
+
+## How to Use This File
+
+This file has one slot for every deliverable in `Lab9_Instructions.pdf`, in the same
+order and with the same chunk labels. Work through the instructions and fill the slots
+in. Each slot has the same three parts:
+
+*What I am doing and why:* one sentence, before the chunk.
+
+The chunk, which you fill with the code from the instructions.
+
+*What the output shows:* one or two sentences, after the chunk, naming something
+specific that is in the output.
+
+One sentence before, one or two after. More than that is not better. The test for the
+sentence after is whether you could have written it without running the code. If you
+could, it is not doing its job, and "the code ran successfully" is the most common
+version of that failure.
+
+Some slots hold several chunks, because those chunks are mechanical steps toward one
+result. Those have **one** prose prompt before the first chunk and **one** after the
+last, not a pair per chunk. Write one or two sentences before and two or three after,
+covering the group.
+
+Some deliverables ask only for prose. Those slots have no chunk, and that is correct.
+
+## Three Things Not to Change in the YAML Header
+
+**Do not add a `jupyter:` key.** It forces the whole document through a single Python
+kernel, your R chunks are then never executed, and nothing reports an error. The render
+finishes and the PDF looks complete.
+
+**Do not add a `python:` key under `execute:`.** There is no such Quarto option. It is
+silently ignored, which is worse than an error, because it looks like you have set
+something.
+
+**Do not put a file path inside `use_condaenv()`.** It takes the name of a conda
+environment. `use_python()` is the one that takes a path.
+
+```{r}
+#| label: install-packages
+# These have to be set before R loads or uses any numerical library, which is
+# why they are the first lines of the first chunk. On macOS R reaches LAPACK
+# through Accelerate, and prcomp(), kmeans() and hclust() all go there. Python
+# later brings its own OpenBLAS into the same process. Each variable is read at
+# first use, so setting them from a Python chunk further down is too late:
+# Accelerate is already initialized and the render dies with a segfault rather
+# than an error message.
+Sys.setenv(KMP_DUPLICATE_LIB_OK   = "TRUE",
+           VECLIB_MAXIMUM_THREADS = "1",
+           OMP_NUM_THREADS        = "1",
+           OPENBLAS_NUM_THREADS   = "1",
+           MKL_NUM_THREADS        = "1",
+           NUMEXPR_NUM_THREADS    = "1",
+           RCPP_PARALLEL_BACKEND  = "tinythread")
+
+#install.packages(c("tidyverse", "tidytext", "quanteda", "readtext", "stm", "stminsights", "wordcloud", "gsl", "topicmodels", "caret", "doBy", "cshapes", "rJava", "sotu", "tinytex", "sf", "tm", "igraph", "ggraph", "widyr", "jsonlite", "cluster", "janeaustenr", "factoextra", "dendextend", "ggplot2", "stringdist"))
+
+#devtools::install_github("dgrtwo/gutenbergr")
+```
+
+```{r}
+#| label: load-packages
+#| message: false
+#| warning: false
+
+library(tidyverse)
+library(tidytext)
+library(tm)
+library(topicmodels)
+library(gutenbergr)
+library(janeaustenr)
+library(dendextend)
+library(Matrix)
+library(ggplot2)
+library(stringdist)
+
+# Lab 9 does not use the following, so they are not loaded. Every package you
+# load brings its own compiled code into the R process, and this lab already
+# asks R and Python to share one. Fewer libraries in the process means fewer
+# ways for them to collide. Uncomment any you want for your own exploration.
+#
+# library(quanteda)     # not used in Lab 9
+# library(readtext)     # not used, and it masks `texts`, which Part 1 creates
+# library(stm)          # not used in Lab 9
+# library(stminsights)  # not used in Lab 9
+# library(wordcloud)    # Part 7 uses Python's wordcloud instead
+# library(gsl)          # not used in Lab 9
+# library(caret)        # not used in Lab 9
+# library(igraph)       # not used in Lab 9
+# library(ggraph)       # not used in Lab 9
+# library(widyr)        # not used in Lab 9
+# library(jsonlite)     # not used in Lab 9
+# library(cluster)      # not used in Lab 9
+# library(factoextra)   # not used in Lab 9
+```
+
+```{r}
+#| label: setup-python-env
+#| message: false
+
+library(reticulate)
+use_condaenv("itec724", required = TRUE)
+```
+
+### Deliverable 1: Confirm Your Working Directory
+
+*What I am doing and why:*
+
+```{r}
+#| label: get-working-directory
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 2: Confirm That R Is Actually Running
+
+```{r}
+#| label: canary-r
+cat("R is running.\n")
+cat("R version:", R.version.string, "\n")
+cat("tidytext:", as.character(packageVersion("tidytext")), "\n")
+cat("topicmodels:", as.character(packageVersion("topicmodels")), "\n")
+cat("stringdist:", as.character(packageVersion("stringdist")), "\n")
+```
+
+The matching Python canary is in Part 7, not here. Starting Python this early loads a second set of numerical libraries into the R process, and the R packages in Parts 1 through 6 that spawn worker threads can crash as a result. Part 7 is where Python first enters this document, and that is deliberate. Do not move it earlier.
+
+*What the output shows:* name the versions, or the interpreter path,
+that printed above. If a chunk shows its code with nothing beneath it,
+say so here and stop until it is fixed.
+
+
+# Part 1: K-Means Clustering with Synthetic Data in R
+
+### Deliverable 3: Create and Prepare the Synthetic Corpus
+
+*What I am doing and why:*
+
+```{r}
+#| label: create-synthetic-data
+
+```
+
+```{r}
+#| label: create-clean-corpus
+#| message: false
+#| warning: false
+
+```
+
+```{r}
+#| label: create-dtm-normalize
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 4: Specify What a Correct Clustering Would Look Like
+
+*My answer:*
+
+
+### Deliverable 5: Run K-Means with k = 3 and Visualize the Clusters
+
+*What I am doing and why:*
+
+```{r}
+#| label: perform-kmeans-k3
+#| warning: false
+#| message: false
+
+```
+
+```{r}
+#| label: visualize-clusters-pca
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 6: Inspect the Centroids and Compare with the Known Categories
+
+*What I am doing and why:*
+
+```{r}
+#| label: verify-cluster-assignments
+
+```
+
+```{r}
+#| label: verify-cluster-category-table
+
+```
+
+*What the output shows:*
+
+
+# Part 2: K-Means Clustering on a Real Corpus in R
+
+### Deliverable 7: Load the Jane Austen Novels and Build a Chapter-Level Matrix
+
+*What I am doing and why:*
+
+```{r}
+#| label: load-prepare-texts
+
+```
+
+```{r}
+#| label: create-dtm-chapter
+#| message: false
+#| warning: false
+
+```
+
+```{r}
+#| label: convert-matrix-normalize
+#| eval: false
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 8: Choose k with the Elbow Method
+
+*What I am doing and why:*
+
+```{r}
+#| label: sampled-wss
+
+```
+
+```{r}
+#| label: sampled-perform-kmeans-k3-k6
+#| eval: true
+#| message: false
+#| warning: false
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 9: Run K-Means with k = 3 and k = 6, and Join to the Metadata
+
+*What I am doing and why:*
+
+```{r}
+#| label: perform-kmeans-k3-k6
+#| eval: false
+#| message: false
+#| warning: false
+
+```
+
+```{r}
+#| label: join-cluster-metadata
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 10: Build and Read the Cluster Heatmaps
+
+*What I am doing and why:*
+
+```{r}
+#| label: heatmaps-clusters-setup
+
+```
+
+```{r}
+#| label: summary-heatmaps-clusters
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 11: Find the Characteristic Words, and Check the Join
+
+*What I am doing and why:*
+
+```{r}
+#| label: characteristic-words-k3
+#| message: false
+
+```
+
+*What the output shows:*
+
+
+# Part 3: Hierarchical (Tree) Clustering in R
+
+### Deliverable 12: Load the Books and Build the Book-Term Matrix
+
+*What I am doing and why:*
+
+```{r}
+#| label: load-prepare-books
+
+```
+
+```{r}
+#| label: feature-dtm-extraction
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 13: Compute Cosine Distance Between the Books
+
+*What I am doing and why:*
+
+```{r}
+#| label: compute-document-similarity
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 14: Specify What the Dendrogram Should Show
+
+*My answer:*
+
+
+### Deliverable 15: Compare Three Linkage Methods and Cut the Tree
+
+*What I am doing and why:*
+
+```{r}
+#| label: hierarchical-clustering-visualization
+
+```
+
+```{r}
+#| label: analyze-clusters
+
+```
+
+*What the output shows:*
+
+
+# Part 4: Topic Modeling in R with the Associated Press Corpus
+
+### Deliverable 16: Load the Associated Press Matrix and Fit Your First LDA Model
+
+*What I am doing and why:*
+
+```{r}
+#| label: load-data-topic-model
+
+```
+
+```{r}
+#| label: build-first-topic-model
+#| eval: true
+
+```
+
+```{r}
+#| label: build-sampled-topic-model
+#| eval: false
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 17: Extract the Beta Matrix and Identify the Top Terms
+
+*What I am doing and why:*
+
+```{r}
+#| label: apply-first-topic-model
+
+```
+
+```{r}
+#| label: identify-top-terms-by-topic
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 18: Visualize the Top Terms and Find the Terms That Separate Two Topics
+
+*What I am doing and why:*
+
+```{r}
+#| label: plot-top-ap-terms
+
+```
+
+```{r}
+#| label: terms-greatest-difference
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 19: Extract the Gamma Matrix and Read One Document in Its Own Words
+
+*What I am doing and why:*
+
+```{r}
+#| label: identify-topics-within-documents
+
+```
+
+```{r}
+#| label: common-document-words
+
+```
+
+*What the output shows:*
+
+
+# Part 5: Topic Modeling Sanity Check with Project Gutenberg
+
+### Deliverable 20: Load the Four Cached Novels
+
+*What I am doing and why:*
+
+```{r}
+#| label: build-our-dataset-topic-books
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 21: Prepare the Chapters for Modeling
+
+*What I am doing and why:*
+
+```{r}
+#| label: divide-books-into-chapters
+
+```
+
+```{r}
+#| label: check-chapter-counts
+
+```
+
+```{r}
+#| label: tokenize-remove-stopwords
+
+```
+
+```{r}
+#| label: create-dtm-chapters
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 22: Fit a Four-Topic LDA Model and Extract the Top Terms
+
+*What I am doing and why:*
+
+```{r}
+#| label: fit-lda-chapters
+
+```
+
+```{r}
+#| label: interpret-lda-model
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 23: Visualize the Top Terms and the Average Topic Probability per Book
+
+*What I am doing and why:*
+
+```{r}
+#| label: visualize-top-terms
+
+```
+
+```{r}
+#| label: average-topic-probabilities
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 24: Audit an Interpretation Against Your Own Output
+
+*What I am doing and why:*
+
+```{r}
+#| label: audit-the-interpretation
+#| eval: false
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 25: Build the Heatmap, Classify Every Chapter, and Find the Distinctive Words
+
+*What I am doing and why:*
+
+```{r}
+#| label: book-topic-heatmap
+
+```
+
+```{r}
+#| label: print-top-terms-book-distribution
+
+```
+
+```{r}
+#| label: print-topic-distribution-distinctive-words
+
+```
+
+*What the output shows:*
+
+
+# Part 6: String Distance and Record Linkage in R
+
+### Deliverable 26: Watch Exact Matching Fail, Then Measure the Distance
+
+*What I am doing and why:*
+
+```{r}
+#| label: build-name-lists
+
+```
+
+```{r}
+#| label: distance-on-one-pair
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 27: Specify Your Matching Rule Before You Run It
+
+*My answer:*
+
+
+### Deliverable 28: Match the Two Lists
+
+*What I am doing and why:*
+
+```{r}
+#| label: match-the-lists
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 29: Find the Match Your Threshold Got Wrong, and Count What It Costs
+
+*What I am doing and why:*
+
+```{r}
+#| label: apply-threshold
+
+```
+
+```{r}
+#| label: compare-measures-on-the-trap
+
+```
+
+```{r}
+#| label: score-the-rule
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 30: Cluster the Near-Duplicate Names
+
+*What I am doing and why:*
+
+```{r}
+#| label: cluster-the-names
+
+```
+
+*What the output shows:*
+
+
+# Part 7: Clustering in Python: K-Means, DBSCAN, and Hierarchical
+
+### Deliverable 31: Confirm That Python Is Actually Running
+
+```{r}
+#| label: check-python-config
+py_config()
+```
+
+```{python}
+#| label: canary-python
+import sys, sklearn, numpy, pandas, gensim, nltk
+print("Python is running.")
+print("Python     :", sys.version.split()[0])
+print("executable :", sys.executable)
+print("scikit-learn:", sklearn.__version__)
+print("numpy      :", numpy.__version__)
+print("pandas     :", pandas.__version__)
+print("gensim     :", gensim.__version__)
+print("nltk       :", nltk.__version__)
+```
+
+*What I am doing and why:*
+
+```{python}
+#| label: init-threads
+#| include: false
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 32: Cluster the Same Twelve Documents in Python and Compare the Languages
+
+*What I am doing and why:*
+
+```{python}
+#| label: python-kmeans-synthetic
+
+```
+
+```{python}
+#| label: compare-r-python-clusters
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 33: Load the Corpus, Build the TF-IDF Matrix, and Reduce the Dimensionality
+
+*What I am doing and why:*
+
+```{python}
+#| label: load-prepare-pydata
+
+```
+
+```{python}
+#| label: dimensionality-reduction
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 34: Run K-Means and Visualize the Clusters
+
+*What I am doing and why:*
+
+```{python}
+#| label: kmeans-clustering
+
+```
+
+```{python}
+#| label: visualize-kmeans-clusters
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 35: Use the Elbow Method to Choose k
+
+*What I am doing and why:*
+
+```{python}
+#| label: elbow-method
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 36: Hierarchical Clustering in Python
+
+*What I am doing and why:*
+
+```{python}
+#| label: hierarchical-clustering
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 37: DBSCAN with the Default Settings, and Finding an eps That Works
+
+*What I am doing and why:*
+
+```{python}
+#| label: dbscan-clustering
+
+```
+
+```{python}
+#| label: dbscan-choose-eps
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 38: Score the Three Methods Against Each Other
+
+*What I am doing and why:*
+
+```{python}
+#| label: analyze-pyclusters
+
+```
+
+```{python}
+#| label: score-against-true-labels
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 39: Read the Clusters Two Ways: Word Clouds and Silhouettes
+
+*What I am doing and why:*
+
+```{python}
+#| label: wordcloud-clusters
+
+```
+
+```{python}
+#| label: silhouette-analysis
+
+```
+
+*What the output shows:*
+
+
+# Part 8: Topic Modeling in Python with the Reuters Corpus
+
+### Deliverable 40: Load the Reuters Corpus and Preprocess the Documents
+
+*What I am doing and why:*
+
+```{python}
+#| label: import-load-data
+
+```
+
+```{python}
+#| label: preprocess-data
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 41: Build the Dictionary and the Bag-of-Words Corpus
+
+*What I am doing and why:*
+
+```{python}
+#| label: create-dictionary-corpus
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 42: Choose the Number of Topics by Coherence
+
+*What I am doing and why:*
+
+```{python}
+#| label: topic-coherence-scan
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 43: Fit the LDA Model and Name the Topics
+
+*What I am doing and why:*
+
+```{python}
+#| label: apply-lda-model
+
+```
+
+```{python}
+#| label: name-the-topics
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 44: Build the Document-Topic Matrix and Classify the Documents
+
+*What I am doing and why:*
+
+```{python}
+#| label: document-topic-matrix
+
+```
+
+```{python}
+#| label: classify-documents
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 45: Visualize the Topics and Compare the Two Topic Models
+
+*What I am doing and why:*
+
+```{python}
+#| label: visualize-lda-topics
+
+```
+
+*What the output shows:*
+
+
+# Part 9: Topic Modeling Sanity Check in Python
+
+### Deliverable 46: Pass the Chapter Data from R and Build the Document-Term Matrix
+
+*What I am doing and why:*
+
+```{r}
+#| label: build-chapter-docs
+
+```
+
+```{python}
+#| label: receive-chapter-docs
+
+```
+
+```{python}
+#| label: chapter-dtm-python
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 47: Fit a Four-Topic Model
+
+*What I am doing and why:*
+
+```{python}
+#| label: chapter-lda-python
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 48: Score the Chapter Recovery in Both Languages
+
+*What I am doing and why:*
+
+```{python}
+#| label: score-recovery-python
+
+```
+
+```{r}
+#| label: score-recovery-r
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 49: Account for the Difference
+
+*My answer:*
+
+
+# Part 10: String Distance and Record Linkage in Python
+
+### Deliverable 50: Compute the Same Distances in Python
+
+*What I am doing and why:*
+
+```{python}
+#| label: python-string-distance
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 51: Compare R and Python on the Same Pairs
+
+*What I am doing and why:*
+
+```{python}
+#| label: compare-jw-across-languages
+
+```
+
+```{r}
+#| label: compare-jw-r-side
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 52: Match the Two Lists with rapidfuzz, and Block the Comparison
+
+*What I am doing and why:*
+
+```{python}
+#| label: rapidfuzz-match-lists
+
+```
+
+```{python}
+#| label: blocking-demo
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 53: Cluster the Near-Duplicates and Reconcile the Two Match Sets
+
+*What I am doing and why:*
+
+```{python}
+#| label: python-dedup-cluster
+
+```
+
+```{python}
+#| label: reconcile-match-sets
+
+```
+
+*What the output shows:*
+
+
+# Part 11: Specify, Generate, Verify
+
+### Deliverable 54: Write Your Specification
+
+*My answer:*
+
+
+### Deliverable 55: Generate the Code
+
+*What I am doing and why:*
+
+```{r}
+#| label: genai-generated-code
+#| eval: false
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 56: Verify Against Your Own Data
+
+*What I am doing and why:*
+
+```{r}
+#| label: genai-verification
+#| eval: false
+
+```
+
+*What the output shows:*
+
+
+### Deliverable 57: Report What You Found
+
+*My answer:*
+
+
+# Before You Submit
+
+Work through the checklist at the end of `Lab9_Instructions.pdf` before you
+upload. The fastest check is the table of contents: Deliverables 1 through 91
+should all be there, and a gap is one you missed.
+
+Confirm that both canary chunks show output beneath them. Code with nothing
+underneath means that language did not run, and that half of this report is not
+evidence of anything. Leave both canaries in when you submit.
+
+\*\*\* End of Lab \*\*\*

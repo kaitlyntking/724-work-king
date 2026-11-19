@@ -1,0 +1,63 @@
+[31m
+
+processing file: lab-09-kaitlyn.qmd
+[39m1/195                                             
+2/195 [install-packages]                          
+3/195                                             
+4/195 [load-packages]                             
+5/195                                             
+6/195 [setup-python-env]                          
+7/195                                             
+8/195 [get-working-directory]                     
+9/195                                             
+10/195 [canary-r]                                  
+11/195                                             
+12/195 [create-synthetic-data]                     
+13/195                                             
+14/195 [create-clean-corpus]                       
+15/195                                             
+16/195 [create-dtm-normalize]                      
+17/195                                             
+18/195 [perform-kmeans-k3]                         
+19/195                                             
+20/195 [visualize-clusters-pca]                    
+21/195                                             
+22/195 [verify-cluster-assignments]                
+23/195                                             
+24/195 [verify-cluster-category-table]             
+25/195                                             
+26/195 [load-prepare-texts]                        
+27/195                                             
+28/195 [create-dtm-chapter]                        
+29/195                                             
+30/195 [convert-matrix-normalize]                  
+31/195                                             
+32/195 [sampled-wss]                               
+33/195                                             
+34/195 [sampled-perform-kmeans-k3-k6]              
+35/195                                             
+36/195 [perform-kmeans-k3-k6]                      
+37/195                                             
+38/195 [perform-kmeans-k3-k6-full]                 
+39/195                                             
+40/195 [join-cluster-metadata]                     
+41/195                                             
+42/195 [heatmaps-clusters-setup]                   
+43/195                                             
+44/195 [summary-heatmaps-clusters]                 
+45/195                                             
+46/195 [characteristic-words-k3]                   
+47/195                                             
+48/195 [load-prepare-books]                        
+49/195                                             
+50/195 [feature-dtm-extraction]                    
+51/195                                             
+52/195 [compute-document-similarity]               
+53/195                                             
+54/195 [hierarchical-clustering-visualization]     
+55/195                                             
+56/195 [analyze-clusters]                          
+57/195                                             
+58/195 [load-data-topic-model]                     
+59/195                                             
+60/195 [build-first-topic-model]                   
