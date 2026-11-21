@@ -1,0 +1,1749 @@
+---
+title: "Lab 10: Supervised Machine Learning - Classification and Regression in R and Python"
+author: "Kaitlyn King"
+date: today
+format:
+  html:
+    self-contained: true
+    code-overflow: wrap
+  pdf:
+    pdf-engine: lualatex
+    titlepage: true
+    toc: true
+    toc-depth: 3
+    code-block-wrap: true
+execute:
+  freeze: false
+  echo: true
+  warning: false
+  message: false
+editor: source
+---
+
+# Introduction
+
+I expect to get a clearer handle on how text representations and regularized models behave in supervised machine learning, as compared to our previous lab on unsupervised machine learning, to get a feel for the differences in these approaches. I also expect to see how workflow structure and evaluation design shape trustworthy results across both languages and modeling steps. What I already suspect will be hardest is dealing with silent errors: catching subtle ordering or preprocessing bugs that run without raising exceptions, especially around data leakage across splits and sample sizes.
+
+
+## Three Things Not to Change in the YAML Header
+
+**Do not add a `jupyter:` key.** It forces the whole document through a single Python
+kernel, your R chunks are then never executed, and nothing reports an error. The render
+finishes and the PDF looks complete.
+
+**Do not add a `python:` key under `execute:`.** There is no such Quarto option. It is
+silently ignored, which is worse than an error, because it looks like you have set
+something.
+
+**Do not put a file path inside `use_condaenv()`.** It takes the name of a conda
+environment. `use_python()` is the one that takes a path.
+
+I am installing and loading the necessary packages below. I also do the necessary one-time console entries to make sure everything is ready for the lab.
+
+```{r}
+#| label: install-packages
+# These have to be set before R loads or uses any numerical library, which is
+# why they are the first lines of the first chunk. On macOS R reaches LAPACK
+# through Accelerate, and tidymodels does a great deal of matrix work in Parts
+# 1 and 2. Python then brings its own OpenBLAS into the same process for Parts
+# 3 and 4. Each variable is read at first use, so setting them later, from a
+# Python chunk, is too late: Accelerate is already initialized and the render
+# dies with a segfault rather than an error message.
+Sys.setenv(KMP_DUPLICATE_LIB_OK   = "TRUE",
+           VECLIB_MAXIMUM_THREADS = "1",
+           OMP_NUM_THREADS        = "1",
+           OPENBLAS_NUM_THREADS   = "1",
+           MKL_NUM_THREADS        = "1",
+           NUMEXPR_NUM_THREADS    = "1",
+           RCPP_PARALLEL_BACKEND  = "tinythread")
+
+# install.packages(c("remotes", "tidymodels", "discrim", "naivebayes", "quanteda.textmodels", "caret", "ranger", "rsample", "recipes", "textrecipes", "workflows", "parsnip", "tune", "yardstick", "dials", "discrim", "kknn"))
+# library(remotes)
+# remotes::install_github("EmilHvitfeldt/scotus")
+```
+
+```{r}
+#| label: load-packages
+
+library(tidyverse)
+library(tidymodels)   # attaches parsnip, recipes, rsample, workflows, tune, yardstick, dials
+library(textrecipes)  # step_tokenize, step_tokenfilter, step_tfidf: NOT part of tidymodels
+library(discrim)      # naive_Bayes()
+library(scotus)       # the Supreme Court opinions used in Part 1
+
+# Model engines. These need to be installed, and attaching them here makes the
+# dependency visible rather than implicit.
+library(naivebayes)
+library(LiblineaR)
+library(kknn)
+
+# Lab 10 does not use the following, so they are not loaded.
+#
+# library(caret)   # DO NOT load this alongside tidymodels in this lab. caret
+#                  # exports precision() and recall() with a different interface
+#                  # from yardstick's, and whichever package is attached last
+#                  # wins. Loading caret after tidymodels makes the metrics in
+#                  # Deliverable 31 fail with "argument 'reference' is missing".
+# library(ranger)              # not used in Lab 10
+# library(quanteda)            # not used in Lab 10
+# library(quanteda.textmodels) # not used in Lab 10
+# library(readtext)            # not used in Lab 10
+```
+
+### Deliverable 1: Confirm Your Working Directory and Python Environment
+
+```{r}
+#| label: setup-python-env
+#| message: false
+
+library(reticulate)
+use_condaenv("itec724", required = TRUE)
+```
+
+I am getting my working directory to confirm everything is working properly and out of the right place.
+
+```{r}
+#| label: get-working-directory
+getwd()
+```
+
+My output shows the following, which confirms that everything is working properly: [1] "/Users/kaitlynking/Desktop/724/724-work/lab10"
+
+### Deliverable 2: Confirm That R Is Actually Running
+
+```{r}
+#| label: canary-r
+cat("R is running.\n")
+cat("R version:", R.version.string, "\n")
+cat("tidymodels:", as.character(packageVersion("tidymodels")), "\n")
+cat("textrecipes:", as.character(packageVersion("textrecipes")), "\n")
+cat("scotus rows:", nrow(scotus::scotus_filtered), "\n")
+```
+
+Running the above prints the following, confirming that R is running and showing the version: R is running.
+R version: R version 4.6.1 (2026-06-24) 
+tidymodels: 1.5.0 
+textrecipes: 1.2.0 
+scotus rows: 10000 
+
+# Part 1: Regression Modeling
+
+### Deliverable 3: Load and Explore the SCOTUS Opinions
+
+I am loading in the scotus data (which has 10,000 SCOTUS opinions from 1764-2013, although SCOTUS was established in 1789) taking a filtered portion that contains a sampleset from the original dataset. I also explore the current dataset before moving into next steps towards modeling and analysis.
+
+```{r}
+#| label: load-scotus-data
+scotus_filtered %>%
+  as_tibble()
+
+glimpse(scotus_filtered)
+
+```
+
+```{r}
+#| label: plot-decades-in-scotus
+scotus_filtered %>%
+  mutate(year = as.numeric(year), year = 10 * (year %/% 10)) %>%
+  count(year) %>%
+  ggplot(aes(year, n))+
+  geom_col()+
+  labs(x="Year", y="Number of opinions per decade")
+
+scotus_filtered
+```
+
+The distribution shows the number of opinions per decade and is pretty imbalanced across time. Entries are generally sparse until it hits the 1870s, and are highest around the 1880-90s, and generally higher in the late 1800s and early 1900s, spiking again around the 1970-80s.
+
+Entries are almost non-existest towards the earliest decades, which makes sense given the discrepancy with the dataset timeline vs SCOTUS establishment, but it is surprising that there are any entries there at all. I would investigate the source to determine what the entries are and why they are there before making any decisions, but if my assessment is focused on SCOTUS opinions, I would likely end up dropping (and noting that drop) non-SCOTUS opinions.
+
+This is an example of sampling bias or temporal imbalance, rather than prejudice or discriminatory bias. Some decades are represented much more heavily than others, meaning the model has more examples to learn from in certain periods. As a result, predictions may be more accurate for heavily represented decades and less accurate for decades with fewer observations. The incorrect early dates also introduce potential data quality issues and require investigation.
+
+### Deliverable 4: Split the Data into Training and Testing Sets
+
+I am preparing the data for my first regression model by converting the year variable from character to numeric and removing apostrophes from the text variable to ensure everything will run smoothly. I then use the initial_split() function to randomly divide the dataset into training and testing sets.
+
+```{r}
+#| label: build-regression-model
+set.seed(1234)
+
+scotus_split <- scotus_filtered %>%
+  mutate(year=as.numeric(year), text=str_remove_all(text,"'")) %>%
+  initial_split()
+
+scotus_train <- training(scotus_split)
+scotus_test <- testing(scotus_split)
+```
+
+The output creates two separate datasets: scotus_train, which will be used to train the regression model, and scotus_test, which will be used to evaluate how well the model performs on new data-- I can confirm by viewing each that it worked and they have the relevant year/case information/text.
+
+### Deliverable 5: Build a Text Recipe and Prepare It
+
+I am creating a preprocessing recipe for the SCOTUS dataset using textrecipes to convert the written text into numerical information that a regression model can understand. I use tokenization, limit the text features to the 1,000 most frequent terms, apply TF-IDF to measure the importance of each term, and normalize the predictors so they are on a comparable scale.
+
+```{r}
+#| label: create-scotus-recipe
+scotus_rec <- recipe(year ~ text, data = scotus_train) %>%
+  step_tokenize(text) %>%
+  step_tokenfilter(text, max_tokens = 1e3) %>%
+  step_tfidf(text) %>%
+  step_normalize(all_predictors())
+
+scotus_rec
+```
+
+```{r}
+#| label: prep-and-bake-scotus-recipe
+scotus_prep <- prep(scotus_rec)
+scotus_bake <- bake(scotus_prep, new_data=NULL)
+
+dim(scotus_bake)
+```
+
+The first output confirms that the recipe recognizes year as the outcome variable and text as the predictor. The second output shows the processed dataset contains 7,500 rows and 1,001 columns after the text transformations have been applied. This shows that the recipe successfully prepared the training data for use in the regression model.
+
+### Deliverable 6: Build the Workflow and Specify the SVM
+
+I am creating a workflow that connects my previously developed recipe to the SCOTUS regression analysis. I then specify a SVM model using the svm_linear() function, selecting regression as the modeling approach and LiblineaR as the engine to create a linear SVM model.
+
+```{r}
+#| label: build-scotus-workflow
+scotus_wf <- workflow() %>%
+  add_recipe(scotus_rec)
+
+scotus_wf
+
+```
+
+```{r}
+#| label: specify-the-svm-model
+svm_spec <- svm_linear() %>%
+  set_mode("regression") %>%
+  set_engine("LiblineaR")
+
+```
+
+The workflow output confirms that the preprocessing recipe has been added successfully and includes all four previously defined steps: tokenization, text filtering, TF-IDF, and normalization. It also indicates that no model has been attached yet, which is why I create the separate svm_spec object to define the SVM model and its settings-- and they are now reay to fit the model.
+
+### Deliverable 7: Fit the Model and Read the Coefficients
+
+I am fitting the SVM regression model by combining the preprocessing recipe and the model specifications into one workflow. After fitting the model using the training dataset, I extract the model coefficients, organize them from highest to lowest estimate, and examine which text features have the strongest positive influence on the predicted year.
+
+```{r}
+#| label: fit-our-svm-model-to-data
+svm_fit <- scotus_wf %>%
+  add_model(svm_spec) %>%
+  fit(data = scotus_train)
+
+```
+
+```{r}
+#| label: svm-fit-results
+svm_fit %>%
+  extract_fit_parsnip() %>%
+  tidy() %>%
+  arrange(-estimate)
+
+```
+
+The output displays a tibble containing 1,001 coefficients, including the model's bias term and 1,001 text-based features. The largest coefficient is the bias at 1921 (year), followed by appeals (2.11), see (1.93), and later (1.52). These positive estimates indicate that these text features contribute positively to the model's predicted year. My results are slightly different from the example in the instructions, with some coefficients and their rankings changing, but the overall output has the same structure and number of coefficients. The year is close (1920 vs 1921) and the top two entries (appeals and see) remain consistent. These minor differences may be related to variations in package versions or the software environment.
+
+### Deliverable 8: Read the Coefficients in Both Directions
+
+I am examining the results, reading both the largest positive and largest negative coefficients from my SVM regression model to identify which words are associated with more recent or older Supreme Court opinions-- using slice_max() to see more recent ones and slice_min() to see older ones. 
+
+```{r}
+#| label: test-words
+test_words1 <-
+  svm_fit %>%
+  extract_fit_parsnip() %>%
+  tidy() %>%
+  slice_max(estimate, n = 10) %>%
+  mutate(term = str_remove(term, "tfidf_text_")) %>%
+  pull(term)
+
+test_words1
+
+svm_fit %>%
+  extract_fit_parsnip() %>%
+  tidy() %>%
+  arrange(estimate)
+
+```
+
+```{r}
+#| label: test-words2
+test_words2 <-
+  svm_fit %>%
+  extract_fit_parsnip() %>%
+  tidy() %>%
+  slice_min(estimate, n = 10) %>%
+  mutate(term = str_remove(term, "tfidf_text_")) %>%
+  pull(term)
+
+test_words2
+
+```
+
+The first list contains words with the strongest positive coefficients, including appeals, see, and later. The second list contains words with the strongest negative coefficients. For example, "u.s." appearing among the positive coefficients makes sense because it is a common present-day term, while "ought" appearing among the negative coefficients could reflect older, more traditional styles of legal writing. 
+
+My results differ slightly from the assignment example in the order and selection of some words, but both lists contain 10 terms-- and the only difference in inclusion is my list includes "even" instead of the example's "justice"-- and show the same general pattern of positive and negative associations. 
+
+The objects test_words1 and test_words2 are not results from the testing dataset. They represent the words with the highest and lowest coefficients from the model fitted using the training data. 
+
+### Deliverable 9: Resample and Estimate Performance
+
+I am using 10-fold cross-validation to evaluate how well my SVM regression model performs across different portions of the training data. The vfold_cv() function divides the training dataset into 10 groups, and fit_resamples() repeatedly trains the model on nine groups while using the remaining group for validation. I also save the predictions from each fold so I can examine the model's performance across all 10 rounds.
+
+```{r}
+#| label: estimate-new-svm
+set.seed(123)
+
+scotus_folds <- vfold_cv(scotus_train)
+scotus_folds
+```
+
+```{r}
+#| label: model-estimate
+set.seed(123)
+
+svm_rs <- fit_resamples(
+  scotus_wf %>% add_model(svm_spec),
+  scotus_folds,
+  control = control_resamples(save_pred = TRUE)
+)
+
+svm_rs
+
+collect_metrics(svm_rs)
+```
+
+```{r}
+#| label: rsme-estimates
+first_attempt_rmse <- collect_metrics(svm_rs) %>%
+  filter(.metric == "rmse") %>%
+  pull(mean) %>%
+  round(1)
+
+cat("Mean RMSE across the ten folds:", first_attempt_rmse, "years\n")
+
+```
+
+The output confirms it was performed, with 6,750 observations used for training and 750 used for validation in each fold. The collect_metrics() results show an average RMSE of 15.8 years and an average R-squared value of 0.892 across the 10 folds. This means the model's predictions are typically about 15.8 years away from the actual years, while the R-squared value indicates that the model explains approximately 89.2% of the variation in the outcome variable. My RMSE matches the example output, while my R-squared value is slightly lower (0.892 compared to 0.893), and the standard error is also slightly different (0.00220 compared to 0.00213). These small differences suggest minor variation in the cross-validation performance estimates, even though the overall model results are very similar.
+
+### Deliverable 10: Plot the Predictions Across the Folds
+
+I am creating a scatterplot to compare the actual publication years of SCOTUS opinions with the years predicted by my SVM regression model across all 10 cross-validation folds. I use different colors to distinguish each fold and include a diagonal reference line to help visualize how closely the model's predictions match the actual years.
+
+```{r}
+#| label: comparing-across-metrics
+svm_rs %>%
+  collect_predictions() %>%
+  ggplot(aes(year, .pred, color = id)) +
+  geom_abline(lty = 2, color = "gray80", linewidth = 1.5) +
+  geom_point(alpha = 0.3) +
+  labs(
+    x = "Truth",
+    y = "Predicted year",
+    color = NULL,
+    title = "Predicted and true years for Supreme Court opinions",
+    subtitle = "Each cross-validation fold is shown in a different color"
+)
+
+```
+
+The plot shows the relationship between the actual years (Truth) and the model's predicted years. Overall, the predictions follow the general pattern of the actual years, suggesting that the model captures much of the relationship between the text of SCOTUS opinions and their published dates. However, the model does not predict every year perfectly and the plot shows that the model's predictions are generally concentrated around the historical range of the data, with some variation across individual opinions.
+
+### Deliverable 11: Compare the Model Against a Null Model
+
+I am creating a null regression model to use as a baseline for evaluating my SVM model's performance, with it using text features to predict the publication year to predict the average year for every SCOTUS opinion without considering its text. I then use the same 10-fold cross-validation process to compare the two models.
+
+```{r}
+#| label: compared-to-null-model
+null_regression <- null_model() %>%
+  set_engine("parsnip") %>%
+  set_mode("regression")
+
+null_rs <- fit_resamples(
+  scotus_wf %>% add_model(null_regression),
+  scotus_folds,
+  metrics = metric_set(rmse)
+)
+
+null_rs
+
+collect_metrics(null_rs)
+```
+
+The output shows that the null model has an average RMSE of 47.9 years, meaning its predictions are typically about 47.9 years away from the actual publication years. Compared to the SVM model's RMSE of 15.8 years, the SVM performs considerably better, with a much lower prediction error. This indicates that the text of SCOTUS opinions provides useful information for predicting their publication years, allowing the SVM model to make more accurate predictions than simply using the average year for every opinion.
+
+### Deliverable 12: Evaluate on the Held-Out Test Set
+
+I am evaluating the final SVM regression model using the testing dataset that was set aside at the beginning of the analysis using the last_fit() function to train the model on the full training dataset and then evaluate its performance on the previously unseen test data. This allows me to determine how well the model can predict publication years for SCOTUS opinions it has not encountered before.
+
+```{r}
+#| label: last-fit-scotus
+scotus_final <- last_fit(scotus_wf %>% add_model(svm_spec), scotus_split)
+
+collect_metrics(scotus_final)
+```
+
+```{r}
+#| label: plot-test-predictions-scotus
+collect_predictions(scotus_final) %>%
+  ggplot(aes(year, .pred)) +
+  geom_abline(lty = 2, color = "gray60", linewidth = 1.2) +
+  geom_point(alpha = 0.4) +
+  labs(x = "True year", y = "Predicted year", title = "Predicted and true years on the held-out test set", subtitle = "Each point is one opinion the model has never seen")
+
+```
+
+The final model produces an RMSE of 16.1 years and an R-squared value of 0.889 on the testing dataset. Comparing the three RMSE values, the null model has the highest error at 47.9 years, followed by the test set at 16.1 years and the cross-validation results at 15.8 years. My test RMSE is slightly lower than the 16.2 reported in the assignment example, but the overall results are very similar. The ordering is what I expected because the null model does not use text to make predictions, while the slightly higher test error compared to cross-validation suggests the model performs nearly as well on unseen data. 
+
+The scatterplot shows that the model's predictions tend to move toward the middle of the year range, rather than perfectly matching the actual publication years. This means that opinions from earlier periods may be predicted as more recent, while opinions from later periods may be predicted as older. Since 1910 falls within the middle cluster of the scatterplot, an undated opinion from that year may receive a prediction relatively close to its actual date, although there is still some uncertainty. This suggests that the model may be more useful for estimating opinions from the middle of the historical range than for identifying dates at the extreme ends, particularly the earlier years.
+
+# Part 2: Classification Modeling
+
+### Deliverable 13: Load and Inspect the Complaints Data
+
+I am loading the sampled Consumer Financial Protection Bureau (CFPB) complaints dataset into R using read_csv(). I am also using glimpse(), head(), and tail() to examine the dataset's structure and review examples of the complaint narratives at the beginning and end of the data. I then use str_extract_all() to extract dollar amounts, cleaning up the text for next steps.
+
+```{r}
+#| label: read-in-complaint-data
+complaints <- read_csv("data/complaints_sample_25k.csv.gz", show_col_types = FALSE)
+
+glimpse(complaints)
+
+head(complaints$consumer_complaint_narrative)
+tail(complaints$consumer_complaint_narrative)
+
+```
+
+```{r}
+#| label: cleaning-up-complaints-dataset
+complaints$consumer_complaint_narrative %>%
+  str_extract_all("\\{\\$[0-9\\.]*\\}") %>%
+  compact() %>%
+  head()
+
+```
+
+The glimpse() output shows that the dataset contains 25,000 rows and 18 columns, including information about complaint dates, products, companies, states, and consumer narratives, and examining some samples shows a variety of consumer complaints in text. The final output identifies dollar amounts enclosed in braces, such as {$1100.00}, {$4700.00}, and {$3500.00}.
+
+### Deliverable 14: Create the Two-Class Target and Split the Data
+
+I am creating a new two-category classification variable to distinguish credit-related complaints from all other types of complaints and use if_else() to label complaints involving credit reporting, credit repair services, or other personal consumer reports as "Credit" and group all remaining complaints under "Other." I then divide the dataset into training and testing sets using initial_split().
+
+```{r}
+#| label: create-complaint-factor
+set.seed(1234)
+
+complaints2class <- complaints %>%
+  mutate(product = factor(if_else(
+    product == paste("Credit reporting, credit repair services,", "or other personal consumer reports"), "Credit", "Other"
+  )))
+
+complaints_split <- initial_split(complaints2class, strata = product)
+
+complaints_train <- training(complaints_split)
+
+complaints_test <- testing(complaints_split)
+
+```
+
+```{r}
+#| label: dim-complaint-train-and-test
+dim(complaints_train)
+
+dim(complaints_test)
+
+```
+
+The dim() results show that the training dataset contains 18,749 rows and 18 columns, while the testing dataset contains 6,251 rows and 18 columns. This means approximately 75% of the complaints were assigned to the training set and 25% to the testing set. 
+
+### Deliverable 15: Build the Complaints Recipe
+
+I am creating a preprocessing recipe for the complaints classification model, using product as the outcome variable and consumer_complaint_narrative as the predictor. I then apply tokenization to break the complaint narratives into individual words, limit the text features to the 500 most frequent terms, and use TF-IDF to convert the text into numerical values that the classification model can analyze.
+
+```{r}
+#| label: recipe-for-complaints
+complaints_rec <- 
+  recipe(product ~ consumer_complaint_narrative, data = complaints_train)
+
+```
+
+```{r}
+#| label: preprocessing-complaints
+complaints_rec <- complaints_rec %>%
+  step_tokenize(consumer_complaint_narrative) %>%
+  step_tokenfilter(consumer_complaint_narrative, max_tokens = 500) %>%
+  step_tfidf(consumer_complaint_narrative)
+
+```
+
+The code successfully establishes the recipe and defines the three text preprocessing steps that will be applied to the complaint narratives and the resulting recipe is ready to be incorporated into a workflow for building the classification model.
+
+### Deliverable 16: Build the Workflow and Specify Naive Bayes
+
+I am creating a workflow that combines my complaints preprocessing recipe with a classification model, specifying a Naive Bayes model using the naive_Bayes() function, given its ability to handle a large number of text-based features, and setting the mode to classification and selecting naivebayes as the computational engine. 
+
+```{r}
+#| label: complaints-workflow
+complaint_wf <- workflow() %>%
+  add_recipe(complaints_rec)
+
+```
+
+```{r}
+#| label: naive-bayes
+nb_spec <- naive_Bayes() %>%
+  set_mode("classification") %>%
+  set_engine("naivebayes")
+
+nb_spec
+
+```
+
+The output confirms that the Naive Bayes model has been configured for classification with the naivebayes engine. It is ready to be evaluated through five-fold cross-validation, where the training data will be divided into five groups to assess the model's performance across multiple samples.
+
+### Deliverable 17: Create Cross-Validation Folds
+
+I am creating the cross-validation folds, dividing the complaints training dataset into five groups using the vfold_cv() function to prepare for cross-validation. I then create a complete workflow by combining the complaints preprocessing recipe with the Naive Bayes classification model so that both the text transformations and model can be applied together during evaluation.
+
+```{r}
+#| label: folds-for-complaints
+set.seed(234)
+
+complaints_folds <- vfold_cv(complaints_train, v = 5)
+
+complaints_folds
+
+```
+
+```{r}
+#| label: workflow-for-complaints
+nb_wf <- workflow() %>%
+  add_recipe(complaints_rec) %>%
+  add_model(nb_spec)
+
+nb_wf
+
+```
+
+The first output confirms that five cross-validation folds were created, containing 14,999 training observations and 3,750 validation observations (expect for the fifth, which contains 15,000 training observations and 3,749 validation observations). The workflow output also confirms that the three text preprocessing steps (tokenization, text filtering, and TF-IDF) have been successfully combined with the Naive Bayes model. 
+
+### Deliverable 18: Fit Naive Bayes to the Resamples and Pull the Metrics
+
+I am evaluating the Naive Bayes classification model using the five cross-validation folds created in the previous step. I use fit_resamples() to train and assess the model across each fold, collect_metrics() to retrieve the model's performance measurements, and collect_predictions() to gather its individual predictions.
+
+```{r}
+#| label: fit-resamples
+nb_rs <- fit_resamples(
+  nb_wf,
+  complaints_folds,
+  control = control_resamples(save_pred = TRUE)
+)
+
+```
+
+```{r}
+#| label: pull-the-metrics
+nb_rs_metrics <- collect_metrics(nb_rs)
+
+nb_rs_predictions <- collect_predictions(nb_rs)
+
+nb_rs_metrics
+
+```
+
+The output reports three performance metrics averaged across the five folds: an accuracy of 0.668 (66.8%), meaning it correctly classifies approximately 66.8% of the complaints; a Brier score of 0.326, which measures the accuracy of the predicted probabilities; and a ROC AUC is 0.878, suggesting the model has a strong ability to distinguish between the "Credit" and "Other" complaint categories. Overall, the results indicate that the model performs reasonably well at distinguishing between the two complaint types, particularly in its ability to separate the categories.
+
+### Deliverable 19: Plot the ROC Curve and the Confusion Matrix
+
+I am creating two visualizations-- First, I use roc_curve() to generate an ROC curve for each of the five cross-validation folds, showing how well the model distinguishes between "Credit" and "Other" complaints at different classification thresholds. I then use conf_mat_resampled() to create a confusion matrix and display it as a heatmap to compare the model's predicted categories with the actual categories.
+
+```{r}
+#| label: visualization-of-the-evaluation
+nb_rs_predictions %>%
+  group_by(id) %>%
+  roc_curve(truth = product, .pred_Credit) %>%
+  autoplot() +
+  labs(
+    color = NULL,
+    title = "ROC curve for US Consumer Finance Complaints",
+    subtitle = "Each resample fold is shown in a different color"
+)
+
+```
+
+```{r}
+#| label: heatmap
+conf_mat_resampled(nb_rs, tidy = FALSE) %>%
+  autoplot(type = "heatmap")
+
+```
+
+The ROC curve shows that all five folds perform better than random classification, with the curves generally staying toward the upper-left corner (supporting the previous ROC AUC score of 0.878), indicating that the model does a good job distinguishing between the two complaint categories.
+
+The confusion matrix shows that the model correctly identifies approximately 579.8 Credit complaints and 1,925.2 Other complaints. However, it incorrectly classifies approximately 50.4 Other complaints as Credit and 1,194.4 Credit complaints as Other. This suggests that the model is much better at identifying "Other" complaints than "Credit" complaints and tends to miss a substantial number of actual Credit complaints.
+
+### Deliverable 20: Compare Naive Bayes with a Null Model
+
+I am creating a null classification model to compare against my Naive Bayes model and determine whether using complaint narratives improves classification accuracy. The null model serves as a baseline by making predictions without using the text features, and I evaluate it using the same five-fold cross-validation process.
+
+```{r}
+#| label: comare-nb-to-null
+null_classification <- null_model() %>%
+  set_engine("parsnip") %>%
+  set_mode("classification")
+
+null_rs <- workflow() %>%
+  add_recipe(complaints_rec) %>%
+  add_model(null_classification) %>%
+  fit_resamples(
+    complaints_folds
+  )
+
+null_rs %>%
+  collect_metrics()
+
+```
+
+The output shows that the null model has an average accuracy of 0.527 (52.7%), a Brier score of 0.249, and a ROC AUC of 0.500 across the five folds. Compared to the Naive Bayes model, which achieved 66.8% accuracy and a ROC AUC of 0.878, the null model performs considerably worse. Its ROC AUC of 0.500 indicates that it has no ability to distinguish between the two complaint categories beyond random chance. 
+
+### Deliverable 21: Specify a Lasso Model and Its Workflow
+
+I am introducing a Lasso model as an alternative approach for classifying consumer complaints, using logistic_reg() with a penalty of 0.01 and a mixture value of 1 to specify a Lasso regularized logistic regression model to reduce the influence of less useful predictors and perform variable selection. I then create a workflow that combines this model with my existing complaints preprocessing recipe.
+
+```{r}
+#| label: specify-a-lasso-model
+lasso_spec <- logistic_reg(penalty = 0.01, mixture = 1) %>%
+  set_mode("classification") %>%
+  set_engine("glmnet")
+
+lasso_spec
+
+```
+
+```{r}
+#| label: add-workflow-to-lasso
+lasso_wf <- workflow() %>%
+  add_recipe(complaints_rec) %>%
+  add_model(lasso_spec)
+
+lasso_wf
+
+```
+
+The first output confirms that the Lasso model has been specified for classification using the glmnet engine, with a penalty of 0.01 and a mixture of 1. The workflow output confirms that the model has been successfully combined with the three text preprocessing steps: tokenization, text filtering, and TF-IDF. 
+
+### Deliverable 22: Fit the Lasso and Read Its Metrics
+
+I am fitting the Lasso classification model using the five cross-validation folds created earlier to evaluate how well it categorizes consumer complaints, using fit_resamples() to train and assess the model across each fold. I also create visualizations-- an ROC curve and a confusion matrix to better understand how accurately the model distinguishes between "Credit" and "Other" complaints.
+
+```{r}
+#| label: fit-lasso-model
+set.seed(2020)
+lasso_rs <- fit_resamples(
+  lasso_wf,
+  complaints_folds,
+  control = control_resamples(save_pred = TRUE)
+)
+
+```
+
+```{r}
+#| label: lasso-metrics
+lasso_rs_metrics <- collect_metrics(lasso_rs)
+  
+lasso_rs_predictions <- collect_predictions(lasso_rs)
+
+lasso_rs_metrics
+
+```
+
+```{r}
+#| label: confusion-matrix
+lasso_rs_predictions %>%
+  group_by(id) %>%
+  roc_curve(truth = product, .pred_Credit) %>%
+  autoplot() +
+  labs(
+    color = NULL,
+    title = "ROC curve for US Consumer Finance Complaints",
+    subtitle = "Each resample fold is shown in a different color"
+  )
+
+conf_mat_resampled(lasso_rs, tidy = FALSE) %>%
+  autoplot(type = "heatmap")
+
+```
+
+The results show that the Lasso model achieves an average accuracy of 0.871 (87.1%), a Brier score of 0.103, and a ROC AUC of 0.936 across the five folds. These results indicate strong classification performance, with the model correctly classifying a high percentage of complaints and doing a good job distinguishing between the two categories.
+
+The ROC curve shows that all five folds perform well, with their curves staying close to the upper-left corner, supporting the high ROC AUC value. The confusion matrix provides more detail, showing that the model correctly classifies approximately 1,455.6 Credit complaints and 1,809 Other complaints. It incorrectly classifies approximately 166.6 Other complaints as Credit and 318.6 Credit complaints as Other. Overall, the results suggest that the Lasso model performs substantially better than the Naive Bayes model, particularly in accuracy and its ability to distinguish between the two complaint categories.
+
+### Deliverable 23: Set Up Hyperparameter Tuning
+
+I am preparing to tune the Lasso model to determine which penalty value produces the best classification performance. The original penalty value of 0.01 was selected without testing other options, so I use tune() to allow the model to evaluate different penalty values. I then create a grid of 15 possible penalty values using grid_regular() and build a new workflow that combines the tuned model with the existing complaints preprocessing recipe.
+
+```{r}
+#| label: tune-lasso
+tune_spec <- logistic_reg(penalty = tune(), mixture = 1) %>%
+  set_mode("classification") %>%
+  set_engine("glmnet")
+
+tune_spec
+
+```
+
+```{r}
+#| label: lambda-grid
+lambda_grid <- grid_regular(penalty(), levels = 15)
+
+lambda_grid
+
+```
+
+```{r}
+#| label: lasso-workflow
+tune_wf <- workflow() %>%
+  add_recipe(complaints_rec) %>%
+  add_model(tune_spec)
+
+```
+
+The first output confirms that the penalty parameter is now set to tune(), meaning it will be selected through the tuning process rather than fixed at 0.01. The lambda_grid output displays 15 possible penalty values ranging from 1e-10 to 1, providing a wide range of regularization strengths for the model to evaluate. The new workflow successfully combines the preprocessing recipe with the tuned Lasso model. 
+
+### Deliverable 24: Tune the Lasso Across the Penalty Grid
+
+I am using tune_grid() to evaluate the Lasso model across all 15 penalty values, using the five cross-validation folds to compare how different levels of regularization affect classification performance and identify the most effective penalty value.
+
+```{r}
+#| label: fit-lasso
+set.seed(2020)
+
+tune_rs <- tune_grid(
+  tune_wf,
+  complaints_folds,
+  grid = lambda_grid,
+  control = control_resamples(save_pred = TRUE)
+)
+
+tune_rs
+```
+
+The output confirms that the tuning process completed across all five cross-validation folds. Each fold contains 45 metric results, representing the three evaluation metrics (accuracy, Brier score, and ROC AUC) calculated for each of the 15 penalty values-- I will review the results in the next deliverable.
+
+### Deliverable 25: Review the Tuning Results
+
+I am reviewing the results of the Lasso hyperparameter tuning process to determine which penalty value provides the best classification performance. I use collect_metrics() to examine the accuracy, Brier score, and ROC AUC across all 15 penalty values, and autoplot() to visualize how each metric changes as the amount of regularization increases. I then use show_best() to identify the five penalty values with the highest ROC AUC scores and select the top-performing value.
+
+```{r}
+#| label: review-lasso-metrics
+collect_metrics(tune_rs)
+
+autoplot(tune_rs) +
+  labs(
+    title = "Lasso model performance across regularization penalties",
+    subtitle = "Performance metrics can be used to identity the best penalty"
+  )
+
+```
+
+```{r}
+#| label: showbest-and-review-metrics
+show_best(tune_rs, metric = "roc_auc", n = 5)
+
+best_auc <- show_best(tune_rs, metric = "roc_auc", n = 1) %>%
+  pull(mean) %>%
+  round(3)
+
+cat("Best resampled ROC AUC:", best_auc, "\n")
+
+```
+
+The results show that model performance changes slightly depending on the penalty value, with the ROC AUC reaching its highest value at a penalty of 0.00139 (1.39e-3). The show_best() output confirms that this penalty produces the highest average ROC AUC of 0.943 across the five cross-validation folds. This suggests that a penalty of 0.00139 provides the best balance for distinguishing between Credit and Other complaints among the values tested, so it will be used for the next stage of the analysis.
+
+### Deliverable 26: Choose the Penalty and Finalize the Workflow
+
+I am selecting the best penalty value from the hyperparameter tuning results using select_by_one_std_err(), which identifies a suitable penalty based on the highest ROC AUC within one standard error of the best result. I then use finalize_workflow() to incorporate the selected penalty into the Lasso workflow and fit the finalized model to the full complaints training dataset, extracting the model coefficients to identify which words are most strongly associated with each complaint category.
+
+```{r}
+#| label: best-parameter
+chosen_auc <- tune_rs %>%
+  select_by_one_std_err(metric = "roc_auc", -penalty)
+
+chosen_auc
+
+```
+
+```{r}
+#| label: finalize-lasso
+final_lasso <- finalize_workflow(tune_wf, chosen_auc)
+
+final_lasso
+
+fitted_lasso <- fit(final_lasso, complaints_train)
+
+fitted_lasso %>%
+  extract_fit_parsnip() %>%
+  tidy() %>%
+  arrange(-estimate)
+
+fitted_lasso %>%
+  extract_fit_parsnip() %>%
+  tidy() %>%
+  arrange(estimate)
+
+```
+
+The selected penalty is 0.00139, which matches the penalty that produced the highest ROC AUC in the previous deliverable and the output confirms this value has been incorporated into the Lasso model. The coefficient outputs show 501 text-based terms, with positive and negative estimates indicating different associations with the two complaint categories. For example, words such as funds (31.7), debt (20.7), and money (20.0) have the largest positive coefficients, while experian (-61.5), transunion (-48.6), and equifax (-43.0) have the largest negative coefficients. These results suggest that financial terms involving money and debt are more strongly associated with one category, while credit bureau-related terms are associated with the other. 
+
+### Deliverable 27: Subsample and Specify the kNN Model
+
+I am creating a subsample of 2,000 complaints from the training dataset to make the kNN model more computationally manageable. I  specify a kNN classification model with five neighbors and create a workflow that combines it with the same preprocessing recipe used for the Naive Bayes and Lasso models. 
+
+```{r}
+#| label: knn-subsample
+set.seed(345)
+
+knn_sample <- complaints_train %>%
+  slice_sample(n = 2000) %>%
+  mutate(product = droplevels(product))
+
+cat("Rows used for the kNN demonstration:", nrow(knn_sample), "\n")
+
+print(count(knn_sample, product))
+
+```
+
+```{r}
+#| label: specify-knn
+knn_spec <- nearest_neighbor(neighbors = 5) %>%
+  set_mode("classification") %>%
+  set_engine("kknn")
+
+knn_spec
+
+knn_wf <- workflow() %>%
+  add_recipe(complaints_rec) %>%
+  add_model(knn_spec)
+
+```
+
+The output confirms that the kNN sample contains 2,000 complaints, consisting of 923 Credit complaints and 1,077 Other complaints. This shows that both categories are represented in the smaller dataset. The model specification confirms that kNN will use five nearest neighbors for classification and the kknn computational engine. 
+
+### Deliverable 28: Fit kNN and Time It
+
+I am fitting and evaluating the kNN model using five-fold cross-validation on the 2,000-row sample created in the previous deliverable. I use system.time() to measure how long the model takes to complete the resampling process, since kNN requires calculating distances between observations when making predictions. I then use collect_metrics() to retrieve its accuracy, Brier score, and ROC AUC so I can compare its performance with the Naive Bayes and Lasso models.
+
+```{r}
+#| label: fit-knn
+set.seed(345)
+
+knn_folds <- vfold_cv(knn_sample, v = 5)
+
+knn_time <- system.time({
+  knn_rs <- fit_resamples(
+    knn_wf,
+    knn_folds,
+    control = control_resamples(save_pred = TRUE)
+  )
+})
+
+cat("Elapsed seconds for kNN on 2,000 rows:", round(knn_time[["elapsed"]], 1), "\n\n")
+
+collect_metrics(knn_rs)
+
+```
+
+The kNN model takes 10.7 seconds to complete cross-validation on the 2,000-row sample. Its average accuracy is 0.664 (66.4%), its Brier score is 0.225, and its ROC AUC is 0.772. These results indicate that kNN performs better than random classification but does not perform as well as the Naive Bayes or Lasso models.
+
+Since the full training dataset contains approximately 18,750 rows, which is roughly nine times larger than the sample, the same process could take approximately 100 seconds if computation time scales proportionally. I would be hesitant to use this model in an application that needs to respond immediately to users because prediction time increases as the number of stored observations grows.
+
+When comparing all three models, Lasso performs the best, with 87.1% accuracy and a ROC AUC of 0.936, followed by Naive Bayes with 66.8% accuracy and a ROC AUC of 0.878, and kNN with 66.4% accuracy and a ROC AUC of 0.772. These are cross-validation estimates based on a smaller sample rather than final test-set results, so the comparison is not perfectly equivalent-- but it still suggests that Lasso provides the strongest combination of predictive performance and computational practicality.
+
+### Deliverable 29: Compare All Three Models
+
+I am combining the cross-validation metrics from the Naive Bayes, Lasso, and kNN models into one table to compare their classification performance, focusing on accuracy and ROC AUC to evaluate how well each model classifies complaints and distinguishes between the "Credit" and "Other" categories.
+
+```{r}
+#| label: compare-three-models
+three <- bind_rows(
+  collect_metrics(nb_rs) %>% mutate(model = "naive Bayes"),
+  collect_metrics(lasso_rs) %>% mutate(model = "lasso"),
+  collect_metrics(knn_rs) %>% mutate(model = "kNN (2,000 rows)")
+) %>%
+  filter(.metric %in% c("accuracy", "roc_auc")) %>%
+  select(model, .metric, mean, std_err) %>%
+  arrange(.metric, desc(mean))
+
+print(three, n = 20)
+
+```
+
+The results show that Lasso performs the best, with an accuracy of 87.1% and ROC AUC of 0.936, while kNN performs the worst, with an accuracy of 66.4% and ROC AUC of 0.772. Naive Bayes falls between the two with an accuracy of 99.8% and ROC AUC of 0.878. 
+
+The kNN results are based on a smaller sample of 2,000 complaints, while the other two models use the full training dataset, so the comparison is not perfectly equivalent. The main reason kNN struggles with this dataset is the high number of dimensions created by the 500 text features. 
+
+Before choosing a model, it is important to understand the structure of the data, particularly the number of features and how sparse the text data is. When documents are represented by hundreds of dimensions, distances between observations become less meaningful, making it harder for soemthing like kNN to identify genuinely similar complaints. Lasso is better suited to this situation because its regularization can reduce the influence of less useful features and identify the words that contribute most to classification.
+
+### Deliverable 30: Evaluate the Lasso on the Held-Out Test Set
+
+I am evaluating my finalized Lasso model using the held-out testing dataset, which has not been used during the model development or tuning process. I use last_fit() to train the finalized model on the full training dataset and evaluate its performance on the unseen test dat and collect the performance metrics and generate a confusion matrix to examine how accurately the model classifies Credit and Other complaints.
+
+```{r}
+#| label: last-fit-complaints
+final_fit <- last_fit(final_lasso, complaints_split)
+
+collect_metrics(final_fit)
+
+collect_predictions(final_fit) %>%
+  conf_mat(truth = product, estimate = .pred_class)
+
+```
+
+The final model achieves an accuracy of 0.876 (87.6%), a ROC AUC of 0.943, and a Brier score of 0.0921 on the testing dataset. Compared with the resampled results from earlier, the test results show an accuracy of 0.876 and a ROC AUC of 0.943, compared with the cross-validation estimates of 0.878 accuracy and 0.943 ROC AUC from the tuning results. The test accuracy is slightly lower than the resampled accuracy, while the ROC AUC is the same, suggesting that the model performs consistently on unseen data. 
+
+The confusion matrix shows that the model correctly classified 2,497 Credit complaints and 2,982 Other complaints. It incorrectly classified 311 Other complaints as Credit and 461 Credit complaints as Other. 
+
+If the test performance had been substantially worse than the cross-validation results, I would report the actual test performance rather with transparency, as once the test set is used to make modeling decisions, it is no longer an independent evaluation set. If I did go back and keep tuning, that would be transparently communicated and only for an additional investigation, not the main findings.
+
+### Deliverable 31: Read Precision and Recall Against the Base Rate
+
+I am calculating the proportion of Credit and Other complaints in the test dataset and evaluated the Lasso model using accuracy, precision, recall, and F1-score. Comparing these measurements against the base rate helps determine whether the model is actually learning useful patterns from the complaint text rather than simply predicting the more common category.
+
+```{r}
+#| label: precision-recall-complaints
+base_rate <- complaints_test %>%
+  count(product) %>%
+  mutate(share = n / sum(n))
+
+print(base_rate)
+
+preds <- collect_predictions(final_fit)
+
+# The package is named explicitly on each metric. caret also exports precision() and recall() with a different interface, and if anything in your session has attached caret, an unqualified call resolves to the wrong one.
+bind_rows(
+  yardstick::accuracy(preds, truth = product, estimate = .pred_class),
+  yardstick::precision(preds, truth = product, estimate = .pred_class),
+  yardstick::recall(preds, truth = product, estimate = .pred_class),
+  yardstick::f_meas(preds, truth = product, estimate = .pred_class)
+) %>%
+  select(.metric, .estimate) %>%
+  print()
+
+```
+
+The output shows 52.7% Other complaints and 47.3% Credit complaints, making 52.7% the baseline accuracy. The model achieved 87.6% accuracy, exceeding the baseline by 34.9 percentage points. Precision was 88.9%, recall was 84.4%, and the F1-score was 86.6%. I would prioritize precision when routing complaints to a team with limited daily capacity because it ensures that most complaints assigned to the team actually belong to the category they handle, reducing wasted time on incorrectly routed complaints.
+
+# Part 3: Regression Modeling in Python
+
+### Deliverable 32: Confirm That Python Is Actually Running
+
+I am confirming Python is running properly with the following:
+
+```{python}
+#| label: init-threads
+#| include: false
+import os
+os.environ["OMP_NUM_THREADS"] = "1"
+from scipy.constants._codata import parse_constants_2018toXXXX
+os.environ["MKL_NUM_THREADS"] = "1"
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
+os.environ["VECLIB_MAXIMUM_THREADS"] = "1"   # macOS Accelerate
+os.environ["NUMEXPR_NUM_THREADS"] = "1"
+```
+
+```{r}
+#| label: check-python-config
+py_config()
+```
+
+```{python}
+#| label: canary-python
+import sys, sklearn, numpy, pandas, nltk
+print("Python is running.")
+print("Python      :", sys.version.split()[0])
+print("executable  :", sys.executable)
+print("scikit-learn:", sklearn.__version__)
+print("numpy       :", numpy.__version__)
+print("pandas      :", pandas.__version__)
+
+# load a compiled submodule, not just the top-level package: an environment
+# whose extensions are broken will import sklearn happily and crash later
+from sklearn.cluster import KMeans
+from sklearn.linear_model import Ridge
+print("compiled extensions loaded ok")
+```
+
+py_config() returns the following, confirming the appropriate interpreter path:
+
+python:         /opt/anaconda3/envs/itec724/bin/python
+libpython:      /opt/anaconda3/envs/itec724/lib/libpython3.11.dylib
+pythonhome:     /opt/anaconda3/envs/itec724:/opt/anaconda3/envs/itec724
+version:        3.11.11 | packaged by conda-forge | (main, Dec  5 2024, 08:47:03) [Clang 18.1.8 ]
+numpy:          /opt/anaconda3/envs/itec724/lib/python3.11/site-packages/numpy
+numpy_version:  2.4.6
+
+NOTE: Python version was forced by RETICULATE_PYTHON
+
+The other output confirms everything is running properly, with the following versions:
+Python is running.
+Python      : 3.11.11
+executable  : /opt/anaconda3/envs/itec724/bin/python
+scikit-learn: 1.9.1
+numpy       : 2.4.6
+pandas      : 3.1.1
+
+### Deliverable 33: Load the Libraries and the State of the Union Corpus
+
+I am loading the required packages and preparing the SOTU data from NLTK.
+
+```{python}
+#| label: import-python-libraries
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+import nltk
+from nltk.corpus import state_union
+from scipy import stats
+from sklearn.model_selection import train_test_split
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import Ridge, LogisticRegression
+from sklearn.naive_bayes import MultinomialNB
+from sklearn.metrics import mean_squared_error, accuracy_score, classification_report
+from sklearn.metrics import r2_score, precision_recall_fscore_support, confusion_matrix
+```
+
+```{python}
+#| label: download-and-prepare-nltk-sotu-data
+# The corpus was downloaded in the Pre-Lab, in the Console. Nothing is fetched here: a render that depends on the network is a render that fails when the network does.
+
+# Create empty lists to store our text and years
+texts = []
+years = []
+
+# Loop through files with corrected year extraction
+for fileid in state_union.fileids():
+    try:
+        text = state_union.raw(fileid)
+        # Extract just the year part before the hyphen
+        year = int(fileid.split('-')[0])
+        texts.append(text)
+        years.append(year)
+    except Exception as e:
+      print(f"Error processing file {fileid}: {str(e)}")
+
+# Create dataframe
+speeches_df = pd.DataFrame({'text': texts, 'year': years})
+
+print(f"Number of speeches: {len(speeches_df)}")
+
+print(f"Year range: {speeches_df['year'].min()} to {speeches_df['year'].max()}")
+
+print("\nFirst few rows:")
+
+print(speeches_df.head())
+
+```
+
+The output shows that the dataset contains 65 speeches spanning 1945 to 2006. The first five rows display the speech text alongside its year, confirming that the data was successfully organized into a data frame and is ready for preprocessing and modeling.
+
+### Deliverable 34: Build Features the Way It Is Usually Done Wrong
+
+I am converting speeches into TF-IDF features using the 5,000 most relevant terms, including individual words and two-word combinations, specifying the requirements for their appearances to be included. I am then splitting the data into training and testing sets and fitting a Ridge regression model to predict the year of each speech. This initial approach intentionally includes a preprocessing mistake that will be corrected in a later step.
+
+```{python}
+#| label: features-leaky
+# Create TF-IDF features
+vectorizer = TfidfVectorizer(
+  max_features=5000, # Limit to top 5000 terms
+  min_df=2, # Term must appear in at least 2 speeches
+  max_df=0.95, # Term must appear in at most 95% of speeches
+  ngram_range=(1, 2) # Include both single words and pairs of words
+)
+
+# Create feature matrix
+X = vectorizer.fit_transform(speeches_df['text'])
+y = speeches_df['year']
+
+#  Split into training and test sets
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+
+print("Feature matrix shape:", X.shape)
+
+print("Training speeches:", X_train.shape[0])
+
+print("Test speeches:", X_test.shape[0])
+
+```
+
+```{python}
+#| label: ridge-leaky
+model_leaky = Ridge(alpha=1.0)
+model_leaky.fit(X_train, y_train)
+
+train_rmse_leaky = np.sqrt(mean_squared_error(y_train, model_leaky.predict(X_train)))
+test_rmse_leaky = np.sqrt(mean_squared_error(y_test, model_leaky.predict(X_test)))
+r2_leaky = r2_score(y_test, model_leaky.predict(X_test))
+
+print(f"Training RMSE: {train_rmse_leaky:.2f} years")
+
+print(f"Test RMSE : {test_rmse_leaky:.2f} years")
+
+print(f"Test R-squared: {r2_leaky:.3f}")
+
+```
+
+The output shows 65 speeches split into 52 training observations and 13 testing observations. The training RMSE is 4.67 years, test RMSE is 11.39 years, and test R-squared is 0.696.
+
+### Deliverable 35: Find the Error
+
+Calling fit_transform() on the full corpus (speeches_df['text']) before train_test_split() leaks vocabulary and inverse document frequency (IDF) weights from the test speeches into the feature space used to train the model and evaluate test RMSE.
+
+I expect the test RMSE to increase noticeably after fixing the data leakage because the TF-IDF vectorizer will no longer use information from the test speeches when building its features. 
+
+Nothing produced an error or warning because the code was syntactically correct, even though the order of operations was incorrect. This mistake is easy to overlook because it seems like everything worked and the results still look reasonable, maybe even appear better than they actually are. To prevent this, I would split the data before fitting the vectorizer and use a pipeline to ensure that preprocessing is learned only from the training data.
+
+### Deliverable 36: Fix the Pipeline
+
+I am correcting the data leakage by splitting the speech text into training and testing sets before fitting the TF-IDF vectorizer. This ensures that the vectorizer only learns vocabulary and term weights from the training data, preventing information from the test speeches from influencing the model.
+
+```{python}
+#| label: features-correct
+# Split the RAW TEXT first, before anything is learned from it
+text_train, text_test, y_train2, y_test2 = train_test_split(
+  speeches_df['text'], speeches_df['year'],
+  test_size=0.2, random_state=42
+)
+
+# Fit the vectorizer on the training text ONLY
+vectorizer_ok = TfidfVectorizer(
+  max_features=5000, min_df=2, max_df=0.95, ngram_range=(1, 2)
+)
+X_train2 = vectorizer_ok.fit_transform(text_train)
+
+# Transform, do not fit, the test text
+X_test2 = vectorizer_ok.transform(text_test)
+
+print("Vocabulary from the full corpus :", len(vectorizer.vocabulary_))
+
+print("Vocabulary from training only :", len(vectorizer_ok.vocabulary_))
+
+print("Terms the test set alone brought:", len(set(vectorizer.vocabulary_) - set(vectorizer_ok.vocabulary_)))
+
+```
+
+```{python}
+#| label: ridge-correct
+model_ok = Ridge(alpha=1.0)
+model_ok.fit(X_train2, y_train2)
+
+# these two are used by every chunk in the rest of this part
+train_pred = model_ok.predict(X_train2)
+test_pred = model_ok.predict(X_test2)
+
+train_rmse_ok = np.sqrt(mean_squared_error(y_train2, train_pred))
+test_rmse_ok = np.sqrt(mean_squared_error(y_test2, test_pred))
+r2_ok = r2_score(y_test2, test_pred)
+
+print(f"Training RMSE: {train_rmse_ok:.2f} years")
+
+print(f"Test RMSE : {test_rmse_ok:.2f} years")
+
+print(f"Test R-squared: {r2_ok:.3f}")
+
+```
+
+The output shows that 321 terms were included in the original vocabulary only because the full dataset was used. After correcting the process, the training RMSE is 4.61 years, test RMSE is 11.25 years, and R-squared is 0.703. The test RMSE decreased slightly from 11.39 to 11.25 years, rather than increasing as initially expected-- this suggests that including the test data during preprocessing had a small negative effect on the model's predictive performance.
+
+### Deliverable 37: Measure What the Leak Was Worth
+
+I am measuring the leak, and repeating the comparison across 50 different random training and testing splits to determine whether data leakage consistently affects model performance. 
+
+```{python}
+#| label: leak-comparison
+import pandas as pd
+
+comparison = pd.DataFrame({
+    'pipeline': ['leaky (fit on everything)', 'correct (fit on train only)'],
+    'test RMSE': [round(test_rmse_leaky, 2), round(test_rmse_ok, 2)],
+    'test R-squared':[round(r2_leaky, 3), round(r2_ok, 3)]
+})
+
+print(comparison.to_string(index=False))
+
+gap = test_rmse_leaky - test_rmse_ok
+direction = "better" if gap < 0 else "worse"
+print(f"\nOn this one split the leaky pipeline looked {direction} "
+      f"by {abs(gap):.2f} years.")
+
+```
+
+```{python}
+#| label: leak-repeated-splits
+# The leaky feature matrix does not depend on the split, so build it once.
+v_leak = TfidfVectorizer(max_features=5000, min_df=2, max_df=0.95, ngram_range=(1, 2))
+X_all_leaky = v_leak.fit_transform(speeches_df['text'])
+
+texts = speeches_df['text'].to_numpy()
+years = speeches_df['year'].to_numpy()
+all_idx = np.arange(len(speeches_df))
+
+rows = []
+for seed in range(50):
+    # split on row INDICES, so the same split can be applied to the text and to the pre-built matrix without matching on the text itself
+    tr_i, te_i = train_test_split(all_idx, test_size=0.2, random_state=seed)
+
+    # leaky: features built from every speech, including the test ones
+    m_l = Ridge(alpha=1.0).fit(X_all_leaky[tr_i], years[tr_i])
+    rmse_l = np.sqrt(mean_squared_error(years[te_i], m_l.predict(X_all_leaky[te_i])))
+
+    # correct: the vectorizer sees the training speeches only
+    v_ok = TfidfVectorizer(max_features=5000, min_df=2, max_df=0.95, ngram_range=(1, 2))
+    Xtr = v_ok.fit_transform(texts[tr_i])
+    Xte = v_ok.transform(texts[te_i])
+    m_c = Ridge(alpha=1.0).fit(Xtr, years[tr_i])
+    rmse_c = np.sqrt(mean_squared_error(years[te_i], m_c.predict(Xte)))
+    
+    rows.append({'seed': seed, 'leaky': rmse_l, 'correct': rmse_c, 'leaky_minus_correct': rmse_l - rmse_c})
+
+rep = pd.DataFrame(rows)
+
+print(f"Mean test RMSE, leaky pipeline : {rep['leaky'].mean():.3f} years")
+
+print(f"Mean test RMSE, correct pipeline: {rep['correct'].mean():.3f} years")
+
+print(f"Mean difference (leaky - correct): {rep['leaky_minus_correct'].mean():+.3f} years")
+
+print(f"Splits where the leaky pipeline looked better: "
+      f"{(rep['leaky_minus_correct'] < 0).sum()} of 50")
+
+print(f"\nSpread of the correct pipeline's RMSE across splits: "
+      f"{rep['correct'].min():.1f} to {rep['correct'].max():.1f} years")
+
+```
+
+In the initial split, the leaky pipeline had a test RMSE of 11.39 years and an R-squared of 0.696, while the corrected pipeline had a test RMSE of 11.25 years and an R-squared of 0.703. The leaky pipeline performed slightly worse by 0.14 years. 
+
+Across all 50 splits, the average RMSE was 8.527 years for the leaky pipeline and 8.343 years for the corrected pipeline, resulting in a mean difference of 0.184 years. This suggests that data leakage slightly hurt performance overall, although it only appeared worse in five of the 50 splits. 
+
+The corrected pipeline's RMSE ranged from 5.2 to 12.8 years, a spread of 7.6 years, which is much larger than the average difference between pipelines. This shows that the choice of training and testing split has a much greater impact on the results than the leakage itself in this experiment.
+
+No, a leaky pipeline would not be acceptable even if its results were similar or slightly better because it uses information from the test data that should remain unseen. The correct approach is to prevent leakage through proper preprocessing, regardless of whether it noticeably changes the results. With only 65 speeches, the comparison is limited by the small sample size. I believe several hundred speeches would be needed to measure smaller differences more reliably, and I would use a statistical power analysis to estimate the appropriate sample size based on the variability across repeated splits.
+
+### Deliverable 38: Visualize and Interpret the Corrected Model
+
+I am creating a scatterplot comparing the actual speech years with the years predicted by the corrected Ridge regression model and  examining the model coefficients to identify which words are most strongly associated with newer and older State of the Union speeches.
+
+```{python}
+#| label: visualize-and-interpret-model
+# Create scatter plot of predicted vs actual years
+plt.figure(figsize=(10, 6))
+plt.scatter(y_test2, test_pred, alpha=0.5)
+plt.plot([y_test2.min(), y_test2.max()],
+          [y_test2.min(), y_test2.max()],
+          'r--', label='Perfect Predictions')
+plt.xlabel('Actual Year')
+plt.ylabel('Predicted Year')
+plt.title('Predicted vs Actual State of the Union Speech Years')
+plt.legend()
+plt.tight_layout()
+plt.show()
+
+# Look at important features
+feature_names = vectorizer_ok.get_feature_names_out()
+feature_importance = pd.DataFrame({
+    'term': feature_names,
+    'coefficient': model_ok.coef_
+})
+
+print("\nTop terms indicating more recent speeches:")
+
+print(feature_importance.nlargest(10, 'coefficient'))
+
+print("\nTop terms indicating older speeches:")
+
+print(feature_importance.nsmallest(10, 'coefficient'))
+
+```
+
+The scatterplot shows how closely the predicted years align with the actual years, with points closer to the red diagonal line representing more accurate predictions but including quite a few points that are divergent from the line. The strongest indicators of newer speeches include applause (16.99), you (12.01), and ve (contraction have) (6.37), while words such as shall (-6.47), labor (-4.24), and production (-3.85) are associated with older speeches. The model's predictions vary in accuracy across speeches, with some predictions noticeably farther from the perfect-prediction line than others.
+
+### Deliverable 39: Analyze the Errors by Period
+
+I am calculating and plotting the prediction errors, examining them to understand how far the model's estimates are from the actual speech years and whether its performance differs across time periods. I am also calculating additional regression metrics to evaluate the size and distribution of its errors beyond RMSE.
+
+```{python}
+#| label: complete-and-visualize-regression-model
+# Calculate prediction errors
+test_errors = test_pred - y_test2
+
+# Plot distribution of errors
+plt.figure(figsize=(12, 6))
+sns.histplot(test_errors, bins=20)
+plt.title('Distribution of Prediction Errors')
+plt.xlabel('Prediction Error (Years)')
+plt.ylabel('Count')
+plt.grid(True, alpha=0.3)
+plt.show()
+
+# Print detailed metrics
+print("\nDetailed Regression Metrics:")
+
+print(f"Training RMSE: {train_rmse_ok:.2f} years")
+
+print(f"Test RMSE : {test_rmse_ok:.2f} years")
+
+print(f"Mean Absolute Error: {np.mean(np.abs(test_errors)):.2f} years")
+
+print(f"Median Absolute Error: {np.median(np.abs(test_errors)):.2f} years")
+
+print(f"90% of predictions within: {np.percentile(np.abs(test_errors), 90):.2f} years")
+
+# Analyze predictions by time period
+y_test_series = pd.Series(y_test2)
+test_pred_series = pd.Series(test_pred)
+errors_by_decade = pd.DataFrame({
+    'decade': (y_test_series // 10) * 10,
+    'absolute_error': np.abs(test_pred_series - y_test_series)
+})
+
+print("\nMean Absolute Error by Decade:")
+
+print(errors_by_decade.groupby('decade')['absolute_error'].agg(['mean', 'count', 'std']).round(2))
+
+# Calculate and display R-squared score
+r2_train = r2_score(y_train2, train_pred)
+r2_test = r2_score(y_test2, test_pred)
+
+print("\nModel R-squared scores:")
+
+print(f"Training R-squared: {r2_train:.3f}")
+
+print(f"Test R-squared: {r2_test:.3f}")
+
+```
+
+The model has a training RMSE of 4.61 years and a test RMSE of 11.25 years, with a mean absolute error of 8.72 years. The median absolute error is 6.21 years, meaning half of the predictions are within approximately 6.21 years of the actual year. The 90th percentile error is 18.61 years, showing that some predictions are considerably less accurate. 
+
+The decade comparison shows the largest error in the 1940s (43.02 years), followed by the 1950s (25.70 years), although these estimates are based on only one and three speeches, respectively. The test R-squared of 0.703, compared with the training R-squared of 0.926, also suggests that the model performs better on training data than on unseen speeches.
+
+# Part 4: Classification Modeling in Python
+
+### Deliverable 40: Load the Complaints Data and Define the Target
+
+I am loading the consumer complaints dataset into Python and selecting the complaint narratives and product categories needed for classification. I am also creating a binary target variable that identifies Credit complaints as 1 and all other complaints as 0, using the same category definition as Part 2 to ensure the results are comparable.
+
+```{python}
+#| label: load-data-from-complaints-using-pandas
+# Read the complaints data. It is stored gzipped; pandas decompresses it from the file extension, so nothing has to be unzipped first.
+complaints_df = pd.read_csv('data/complaints_sample_25k.csv.gz')
+
+# Select relevant columns
+complaints_df = complaints_df[['consumer_complaint_narrative', 'product']]
+
+# Remove rows with no narrative to classify
+complaints_df = complaints_df.dropna()
+
+# The SAME positive class as Part 2, named explicitly rather than taken from mode()
+CREDIT = ("Credit reporting, credit repair services, "
+          "or other personal consumer reports")
+complaints_df['label'] = (complaints_df['product'] == CREDIT).astype(int)
+
+print("Rows after dropping missing narratives:", len(complaints_df))
+
+print("\nClass balance:")
+
+print(complaints_df['label'].value_counts(normalize=True).round(3))
+
+print("\nBase rate to beat (always guess the majority class): "
+    f"{complaints_df['label'].value_counts(normalize=True).max():.1%}")
+
+```
+
+The dataset contains 25,000 complaints after removing missing narratives. Credit complaints (1) represent 47.3% of the data, while Other complaints make up 52.7% (0). Therefore, a model that always predicts Other would achieve 52.7% accuracy (base rate), which serves as the baseline for evaluating the classification models.
+
+### Deliverable 41: Find and Fix the Leak Yourself
+
+I am correcting the feature-building process by splitting the raw complaint narratives into training and testing sets before fitting the TF-IDF vectorizer. In the original code, fit_transform() was applied to the entire dataset before train_test_split(), allowing information from the test data to influence the vocabulary and IDF weights. 
+
+```{python}
+#| label: create-features-for-classification-model
+# Split the raw text FIRST, before the vectorizer learns anything
+text_tr, text_te, y_tr, y_te = train_test_split(
+    complaints_df['consumer_complaint_narrative'],
+    complaints_df['label'],
+    test_size=0.2, random_state=42, stratify=complaints_df['label']
+)
+
+# Fit on training text only
+vectorizer_class = TfidfVectorizer(
+    max_features=5000, min_df=5, max_df=0.7, ngram_range=(1, 2)
+)
+X_tr = vectorizer_class.fit_transform(text_tr)
+
+# Transform, do not fit, the test text
+X_te = vectorizer_class.transform(text_te)
+
+print("Training matrix:", X_tr.shape)
+
+print("Test matrix :", X_te.shape)
+
+print("Training class balance:", y_tr.value_counts(normalize=True).round(3).to_dict())
+
+print("Test class balance :", y_te.value_counts(normalize=True).round(3).to_dict())
+
+```
+
+The training set contains 20,000 complaints, and the test set contains 5,000 complaints, with both containing 5,000 TF-IDF features. The class balances match exactly: 52.7% Other and 47.3% Credit in both sets. Stratification is important because the classes are not evenly distributed, so maintaining their proportions prevents one dataset from having a different class balance that could affect model evaluation.
+
+### Deliverable 42: Train Naive Bayes, Lasso and kNN
+
+I am training three classification models (Naive Bayes, Lasso logistic regression, and k-nearest neighbors) to predict whether a complaint belongs to the Credit or Other category. I am using the same TF-IDF features for all three models to make their performance comparable, while limiting kNN to 3,000 training documents to reduce computational costs.
+
+```{python}
+#| label: train-and-evaluate-classification-model
+from sklearn.neighbors import KNeighborsClassifier
+import time
+
+# Naive Bayes
+nb_model = MultinomialNB()
+nb_model.fit(X_tr, y_tr)
+
+nb_pred = nb_model.predict(X_te)
+
+# Lasso: L1-penalized logistic regression
+lasso_model = LogisticRegression(penalty='l1', solver='liblinear', C=1.0)
+lasso_model.fit(X_tr, y_tr)
+
+lasso_pred = lasso_model.predict(X_te)
+
+# kNN. Cosine distance is the sensible choice on tf-idf vectors, and we subsample for the same reason Part 2 did: kNN does its work at prediction time, so the cost grows with the number of stored training documents.
+knn_n = 3000
+knn_model = KNeighborsClassifier(n_neighbors=5, metric='cosine')
+t0 = time.time()
+knn_model.fit(X_tr[:knn_n], y_tr[:knn_n])
+
+knn_pred = knn_model.predict(X_te)
+knn_secs = time.time() - t0
+
+print(f"kNN on {knn_n} stored documents took {knn_secs:.1f} seconds to fit and predict")
+
+```
+
+All three models successfully train and generate predictions. The kNN model took 5.5 seconds to fit and make predictions using 3,000 stored documents. This demonstrates that kNN can be computationally manageable with a smaller sample, although its performance still needs to be evaluated against the other models.
+
+### Deliverable 43: Compare the Three Models Against the Base Rate
+
+I am comparing the accuracy, precision, recall, and F1 scores of all three models against the base rate to determine which performs best at classifying complaints. I am also examining the confusion matrices to understand the types of classification errors each model makes and comparing their accuracy against the majority-class baseline.
+
+```{python}
+#| label: compare-three-models-python
+results = []
+for name, pred in [('naive Bayes', nb_pred), ('lasso', lasso_pred),
+                   (f'kNN ({knn_n} rows)', knn_pred)]:
+    p, r, f1, _ = precision_recall_fscore_support(y_te, pred, average='binary', zero_division=0)
+    results.append({'model': name,
+                    'accuracy': round(accuracy_score(y_te, pred), 3),
+                    'precision': round(p, 3),
+                    'recall': round(r, 3),
+                    'F1': round(f1, 3)})
+
+base = max(y_te.value_counts(normalize=True))
+print(pd.DataFrame(results).to_string(index=False))
+
+print(f"\nBase rate (always guess the majority class): {base:.3f}")
+
+
+```
+
+```{python}
+#| label: confusion-matrices-python
+for name, pred in [('naive Bayes', nb_pred), ('lasso', lasso_pred)]:
+    cm = confusion_matrix(y_te, pred)
+    print(f"\n{name}")
+    print(pd.DataFrame(cm,
+                       index=['actual other', 'actual credit'],
+                       columns=['predicted other', 'predicted credit']))
+
+print("\nLasso classification report:")
+
+print(classification_report(y_te, lasso_pred, zero_division=0))
+
+```
+
+Lasso achieves the highest accuracy (89.2%), prediction (89.9%) and recall (86.9%), making it the best-performing model on both measures. Its accuracy is 36.5 percentage points above the 52.7% baseline. 
+
+The confusion matrices show that Naive Bayes over-predicts the Credit class, producing 334 false positives, compared with Lasso's 231 (which under-predicts). Naive Bayes also misses more actual Credit complaints (411 versus 311), meaning it has more false negatives. For a team with limited daily capacity, I would prefer Lasso because it makes fewer incorrect Credit classifications, reducing wasted capacity while also identifying more actual Credit complaints.
+
+### Deliverable 44: Interpret What the Models Learned
+
+Interpreting what the models learned, I am examining the most influential words identified by Lasso and Naive Bayes to understand which terms help distinguish Credit complaints from Other complaints. I am also counting how many Lasso coefficients remain nonzero to see how effectively the model reduces the number of features.
+
+```{python}
+#| label: interpreting-model-results
+# Get feature names
+feature_names = vectorizer_class.get_feature_names_out()
+
+# Analyze Lasso coefficients
+lasso_importance = pd.DataFrame({
+    'term': feature_names,
+    'coefficient': lasso_model.coef_[0]
+})
+
+print("Top terms for the credit class (lasso):")
+
+print(lasso_importance.nlargest(10, 'coefficient').to_string(index=False))
+
+print("\nTop terms for the other class (lasso):")
+
+print(lasso_importance.nsmallest(10, 'coefficient').to_string(index=False))
+
+# A lasso sets coefficients to exactly zero. Count how many survived.
+kept = int((lasso_importance['coefficient'] != 0).sum())
+print(f"\nTerms with a non-zero coefficient: {kept} of {len(feature_names)}")
+
+# Analyze Naive Bayes feature probabilities
+nb_importance = pd.DataFrame({
+    'term': feature_names,
+    'log_prob_ratio': nb_model.feature_log_prob_[1] - nb_model.feature_log_prob_[0]
+})
+
+print("\nMost distinctive terms (naive Bayes):")
+
+print(nb_importance.nlargest(10, 'log_prob_ratio').to_string(index=False))
+
+```
+
+Lasso identifies 642 (slightly more than the instruction's 640) of the 5,000 terms as useful predictors, setting the remaining coefficients to zero. This makes the model easier to interpret because fewer words contribute to its predictions, helping explain why a complaint may be routed to a particular team. 
+
+Both Python models identify TransUnion, Experian, and Equifax as strong indicators of Credit complaints, which agrees with Part 2. However, some terms, including funds, debt, money, and fees, have different coefficient directions between the R and Python Lasso models. This suggests that the models do not always associate the same words with the same complaint category, potentially due to differences in preprocessing and model implementation.
+
+### Deliverable 45: Compare the Two Languages in a Short Write-Up
+
+R's results in Part 2 were easier to evaluate because 5-fold cross-validation provided average performance metrics and standard errors, such as the tuned Lasso ROC AUC of 0.943 ± 0.00116, showing how consistent the results were across different folds. In contrast, Python provided a single test-set result for each model, such as Lasso accuracy of 89.2%, compared with 87.6% in R. However, these differences cannot be attributed to the programming languages alone because the preprocessing methods were different: R used the top 500 individual words without n-grams, while Python used up to 5,000 features, including unigrams and bigrams, with document-frequency filtering. 
+
+For a decision maker, I would present the improvement over the baseline alongside precision and recall. For example, Python's Lasso achieved 89.2% accuracy compared with the 52.7% baseline, a 36.5-percentage-point improvement, while precision and recall help explain the trade-off between incorrectly routing complaints and missing actual Credit complaints.
+
+# Part 5: Specify, Generate, Verify
+
+### Deliverable 46: Write Your Specification
+
+3. Build a learning curve for the Part 4 lasso: accuracy on the test set as a function of training set size, from 500 complaints up to the full training set.
+
+What the output must be: A data framerame summarizing Lasso performance on the 5,000-row held-out test set (text_te, y_te) across 8 training sample sizes, with 8 rows and columns tracking the sample size, test accuracy, test ROC AUC, precision, recall, F1 score, and the count of non-zero L1 coefficients.
+
+The data frame has the exact expected number of rows and columns with no NaN or missing values, test accuracy at n_train = 500 exceeds the 0.527 majority-class base rate, and accuracy/ROC AUC generally increase as more training complaints are included.
+
+What would count as failure: One would be data leakage (where it runs cleanly, but the answer is wrong), fitting TfidfVectorizer on all 25,000 complaints or on the full 20,000-row training set before slicing each smaller training subset—or calling fit_transform on the test set—runs with no error, but leaks vocabulary and IDF weights across subsets and inflates test accuracy at small sample sizes like 500 complaints. Or, if the output table has missing (NaN) cells, omits 500 or the full training set size (20,000 rows in Part 4), or shows accuracy staying flat at or below the 0.527 majority-class base rate across sample sizes, indicating that the model is not learning from larger training sets or that an issue occurred.
+
+What you expect to see: I expect to see test accuracy start above the 0.527 majority-class base rate at 500 complaints, rise sharply across the first few thousand complaints as key credit-reporting and financial terms enter the model, and then level off with smaller gains toward the 20,000-complaint full training set.
+
+### Deliverable 47: Generate the Code
+
+Prompt to ChatGPT: Write Python code using scikit-learn and pandas to evaluate an L1-regularized logistic regression classifier (LogisticRegression(penalty='l1', solver='liblinear', C=1.0)) across 8 training sample sizes from 500 up to the full text_tr (20,000 rows) on the held-out test set (text_te, y_te, 5,000 rows) using TfidfVectorizer(max_features=5000, min_df=5, max_df=0.7, ngram_range=(1,2)). Return a pandas.DataFrame with 8 rows and columns for sample size, test accuracy, test ROC AUC, precision, recall, F1 score, and the count of non-zero coefficients.
+
+Before running it, the one thing I changed was renaming things to have lc_ in front of them, so the learning-curve loop does not overwrite objects created in earlier deliverables within the same session.
+
+```{python}
+#| label: genai-generated-code
+#| eval: true
+import numpy as np
+import pandas as pd
+
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import (
+    accuracy_score,
+    roc_auc_score,
+    precision_score,
+    recall_score,
+    f1_score
+)
+
+# Define 8 training sample sizes
+lc_sample_sizes = np.linspace(500, 20000, 8, dtype=int)
+
+# Store evaluation results
+lc_results = []
+
+for n in lc_sample_sizes:
+
+    # Select training sample
+    lc_X_train_sample = text_tr.iloc[:n] if isinstance(text_tr, pd.Series) else text_tr[:n]
+    lc_y_train_sample = y_tr.iloc[:n] if isinstance(y_tr, pd.Series) else y_tr[:n]
+
+    # Initialize and fit TF-IDF vectorizer
+    lc_vectorizer = TfidfVectorizer(
+        max_features=5000,
+        min_df=5,
+        max_df=0.7,
+        ngram_range=(1, 2)
+    )
+
+    lc_X_train_tfidf = lc_vectorizer.fit_transform(lc_X_train_sample)
+    lc_X_test_tfidf = lc_vectorizer.transform(text_te)
+
+    # Initialize and fit L1-regularized logistic regression
+    lc_model = LogisticRegression(
+        penalty='l1',
+        solver='liblinear',
+        C=1.0
+    )
+
+    lc_model.fit(lc_X_train_tfidf, lc_y_train_sample)
+
+    # Generate predictions and probabilities
+    lc_y_pred = lc_model.predict(lc_X_test_tfidf)
+    lc_y_prob = lc_model.predict_proba(lc_X_test_tfidf)[:, 1]
+
+    # Count non-zero coefficients
+    lc_nonzero_coef = np.count_nonzero(lc_model.coef_)
+
+    # Evaluate model performance
+    lc_results.append({
+        'Sample Size': n,
+        'Test Accuracy': accuracy_score(y_te, lc_y_pred),
+        'Test ROC AUC': roc_auc_score(y_te, lc_y_prob),
+        'Precision': precision_score(y_te, lc_y_pred, zero_division=0),
+        'Recall': recall_score(y_te, lc_y_pred, zero_division=0),
+        'F1 Score': f1_score(y_te, lc_y_pred, zero_division=0),
+        'Non-zero Coefficients': lc_nonzero_coef
+    })
+
+# Convert results into a pandas DataFrame
+lc_results_df = pd.DataFrame(lc_results)
+
+lc_results_df
+```
+
+The results will be assessed and verified in the next deliverable.
+
+### Deliverable 48: Verify Against Your Own Data
+
+I am checking the generated learning-curve results (lc_results_df) for the Part 4 L1-regularized logistic regression model against the specification I wrote in Deliverable 46, working through the object shape first, then each success condition, and then each failure mode in order.
+
+```{python}
+#| label: genai-verification
+#| eval: true
+import numpy as np
+import pandas as pd
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score, roc_auc_score
+
+# 1. shape
+expected_shape = (8, 7)
+assert lc_results_df.shape == expected_shape, (
+    f"Expected shape {expected_shape}, got {lc_results_df.shape}"
+)
+print(f"[PASS] Shape check: {lc_results_df.shape}")
+
+# 2. success conditions
+expected_cols = [
+    "Sample Size",
+    "Test Accuracy",
+    "Test ROC AUC",
+    "Precision",
+    "Recall",
+    "F1 Score",
+    "Non-zero Coefficients",
+]
+assert list(lc_results_df.columns) == expected_cols, (
+    f"Unexpected columns: {list(lc_results_df.columns)}"
+)
+assert lc_results_df.isna().sum().sum() == 0, (
+    f"Found missing values:\n{lc_results_df.isna().sum()}"
+)
+print("[PASS] Schema and missing-value check: 8 rows, 7 columns, 0 NaNs")
+
+# 2b. Test accuracy at n_train = 500 exceeds 0.527 majority-class base rate
+acc_at_500 = lc_results_df.loc[lc_results_df["Sample Size"] == 500, "Test Accuracy"].iloc[0]
+assert acc_at_500 > 0.527, (
+    f"Test Accuracy at n_train=500 ({acc_at_500:.4f}) did not exceed 0.527"
+)
+print(f"[PASS] Base-rate check at n_train=500: {acc_at_500:.4f} > 0.527")
+
+# 2c. Accuracy and ROC AUC generally increase with larger training sample sizes
+acc_diffs = lc_results_df["Test Accuracy"].diff().dropna()
+auc_diffs = lc_results_df["Test ROC AUC"].diff().dropna()
+
+assert lc_results_df["Test Accuracy"].iloc[-1] > acc_at_500, (
+    "Final Test Accuracy did not exceed Test Accuracy at n_train=500"
+)
+assert (auc_diffs > 0).all(), (
+    f"Test ROC AUC was not strictly increasing across steps: {auc_diffs.tolist()}"
+)
+
+print(
+    f"[PASS] Trajectory check: Accuracy {acc_at_500:.4f} -> {lc_results_df['Test Accuracy'].iloc[-1]:.4f} "
+    f"(positive step count: {(acc_diffs > 0).sum()}/{len(acc_diffs)}); "
+    f"ROC AUC {lc_results_df['Test ROC AUC'].iloc[0]:.6f} -> {lc_results_df['Test ROC AUC'].iloc[-1]:.6f}"
+)
+
+# 3. failure checks
+n_probe = 500
+sub_text = text_tr.iloc[:n_probe] if isinstance(text_tr, pd.Series) else text_tr[:n_probe]
+sub_y = y_tr.iloc[:n_probe] if isinstance(y_tr, pd.Series) else y_tr[:n_probe]
+
+vec_proper = TfidfVectorizer(max_features=5000, min_df=5, max_df=0.7, ngram_range=(1, 2))
+X_tr_proper = vec_proper.fit_transform(sub_text)
+X_te_proper = vec_proper.transform(text_te)
+clf_proper = LogisticRegression(penalty="l1", solver="liblinear", C=1.0).fit(X_tr_proper, sub_y)
+acc_proper = accuracy_score(y_te, clf_proper.predict(X_te_proper))
+
+full_train_text = (
+    pd.concat([text_tr, text_te], ignore_index=True)
+    if isinstance(text_tr, pd.Series)
+    else list(text_tr) + list(text_te)
+)
+vec_leaked_all25k = TfidfVectorizer(max_features=5000, min_df=5, max_df=0.7, ngram_range=(1, 2))
+vec_leaked_all25k.fit(full_train_text)
+X_tr_leaked = vec_leaked_all25k.transform(sub_text)
+X_te_leaked = vec_leaked_all25k.transform(text_te)
+clf_leaked = LogisticRegression(penalty="l1", solver="liblinear", C=1.0).fit(X_tr_leaked, sub_y)
+acc_leaked = accuracy_score(y_te, clf_leaked.predict(X_te_leaked))
+
+assert hasattr(lc_vectorizer, "idf_"), "lc_vectorizer does not appear fitted"
+assert np.isclose(acc_proper, acc_at_500), (
+    f"Subset n=500 accuracy ({acc_proper:.4f}) does not match table ({acc_at_500:.4f})"
+)
+print(
+    f"[PROBE] Leakage check at n=500: proper subset-fit test acc = {acc_proper:.4f} "
+    f"vs. full-25k-fit test acc = {acc_leaked:.4f} (diff = {acc_leaked - acc_proper:+.4f})"
+)
+
+sample_set = set(lc_results_df["Sample Size"])
+assert {500, 20000}.issubset(sample_set), (
+    f"Missing required endpoint sample sizes in {sample_set}"
+)
+assert (lc_results_df["Test Accuracy"] > 0.527).all(), (
+    "One or more sample sizes had Test Accuracy at or below 0.527"
+)
+assert lc_results_df["Test Accuracy"].max() - lc_results_df["Test Accuracy"].min() > 0.01, (
+    "Test Accuracy is nearly flat across sample sizes"
+)
+print("[PASS] Endpoint, base-rate, and non-flat learning checks")
+
+```
+
+The verification run confirms that lc_results_df meets the Deliverable 46 specification and does not show the silent leakage or potential failure:
+- Output: An 8-row by 7-column data frame (Sample Size, Test Accuracy, Test ROC AUC, Precision, Recall, F1 Score, Non-zero Coefficients) across 8 training sizes from 500 to 20000, evaluated on the 5,000-row test set (text_te, y_te) with zero missing values.
+- Success: Accuracy at n = 500 exceeds 0.527, and test accuracy and ROC AUC generally rise with training size.
+Failure modes:
+- Failures?: Fitting TfidfVectorizer on all 25,000 complaints, the full 20,000-row training set before slicing, or test text runs without errors but distorts vocabulary/IDF weights and invalidates test metrics. Missing (NaN) cells, missing 500 or 20000 sample sizes, or accuracy staying flat at or below 0.527.
+- Expected trajectory: Test accuracy starts well above 0.527 at 500 complaints, rises sharply across the first few thousand complaints as informative terms enter, and levels off toward 20000.
+
+### Deliverable 49: Report What You Found
+
+The generated code successfully met most of my specifications by producing an 8-row, 7-column data frame covering training sizes from 500 to 20,000 complaints. It calculated test accuracy, ROC AUC, precision, recall, F1 score, and the number of nonzero coefficients using the same 5,000-row held-out test set. The verification also confirmed there were no missing values, accuracy at 500 complaints exceeded the 52.7% baseline, and ROC AUC consistently improved as the training sample increased.
+
+One limitation is that the code selects the first n observations from the training data rather than randomly sampling and stratifying each training subset. This means the class balance could vary across training sizes and potentially influence the results. The code also does not explicitly set a random seed within the learning-curve procedure, although the original training and test split is reproducible. Additionally, the verification produced FutureWarnings about the deprecated penalty argument in scikit-learn, although the model still ran successfully. The leakage check was useful because it showed that fitting the vectorizer on all 25,000 complaints did not improve accuracy in this particular experiment.
+
+Writing the specification beforehand helped me look beyond whether the code ran and evaluate whether the results actually answered my question. For example, I could compare the initial accuracy of 80.96% against the 52.7% baseline and recognize that the model was already performing well with only 500 complaints. I also noticed that accuracy eventually levels off around 89%, while ROC AUC continues improving, suggesting that additional training data provides smaller gains in classification accuracy but continues improving the model's ability to distinguish between the two classes. Without clearly defined success and failure conditions, I might have accepted the output simply because it produced a table, without checking for leakage, missing values, or whether the results followed the expected learning pattern.
+
+\*\*\* End of Lab \*\*\*
