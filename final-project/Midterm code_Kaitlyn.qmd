@@ -1,0 +1,344 @@
+---
+title: "Methodological Investigation: Japan–Republic of Korea Diplomatic Archives (2015–2025)"
+subtitle: "Data Extraction, Filtering, Wrangling, and Text Mining Workflow"
+author: "Kaitlyn King"
+date: today
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    code-fold: false
+    code-tools: true
+    self-contained: true
+  pdf:
+    toc: true
+    toc-depth: 3
+    number-sections: true
+execute:
+  echo: true
+  warning: false
+  message: false
+---
+
+# 1. Environment Setup & Session Configuration
+
+## R Library Initialization
+Before conducting data wrangling and text analysis, I load the necessary core packages in R for web scraping, data manipulation, and text mining.
+
+```{r setup-env}
+# Load packages
+library(tidyverse)
+library(tidytext)
+library(tm)
+library(rvest)
+library(scales)
+library(httr)
+library(xml2)
+library(chromote)
+
+```
+
+# 2. Archive Metadata Extraction & Filtering Workflow
+
+## Scraping Archive Links and Metadata
+I begin by scraping official archive entries from Japan's MOFA website (https://www.mofa.go.jp/region/asia-paci/korea/archives.html) to compile document titles, archive year headings, and source URLs. I next restrict the dataset to the period 2015–2025, classify document types using title keyword matching (e.g., Summit Meetings, Telephone Conversations, Consultations, Statements), and filter for strictly bilateral Japan–ROK relations (excluding trilateral/multilateral engagements).
+
+
+```{r}
+
+library(jsonlite)
+
+closeAllConnections()
+
+# Parse local archives.html to get target URLs
+local_file <- "archives.html" # (page source: https://www.mofa.go.jp/region/asia-paci/korea/archives.html)
+page_html <- read_html(local_file)
+
+raw_nodes <- html_elements(page_html, "a")
+raw_hrefs <- html_attr(raw_nodes, "href")
+raw_titles <- html_text2(raw_nodes)
+base_uri <- "https://www.mofa.go.jp/region/asia-paci/korea/archives.html"
+
+processed_corpus <- tibble(title = raw_titles, raw_url = raw_hrefs) %>%
+  filter(!is.na(raw_url), str_detect(raw_url, "html|htm")) %>%
+  mutate(
+    url = url_absolute(raw_url, base_uri),
+    doc_id = row_number(),
+    year = as.integer(str_extract(title, "20(1[5-9]|2[0-5])"))
+  ) %>%
+  filter(!is.na(year) & year >= 2015 & year <= 2025) %>%
+  # Filter out explicit trilateral/multilateral noise only
+  filter(!str_detect(title, "(?i)china\\s+and\\s+the\\s+rok|trilateral|japan-u\\.?s\\.-rok|asean|g20")) %>%
+  # Apply the updated 6 categories ("call" assigned strictly to Telephone Diplomacy)
+  mutate(
+    doc_type = case_when(
+      str_detect(title, "(?i)message|condolence|congratulat") ~ "Diplomatic Message & Letter",
+      str_detect(title, "(?i)summit|prime minister|president|leader") ~ "Summit & Executive Meeting",
+      str_detect(title, "(?i)telephone|talks|phone|call") ~ "Telephone Diplomacy",
+      str_detect(title, "(?i)foreign minister|ministerial|visit") ~ "Ministerial Exchange & Visit",
+      str_detect(title, "(?i)consultation|director-general|working-level|secretary|committee|dialogue") ~ "Formal Consultation & Working Group",
+      str_detect(title, "(?i)statement|press|announcement|communication|position|lawsuit|appointment|reception") ~ "Official Statement & Position Paper",
+      TRUE ~ "Other Bilateral Engagement"
+    )
+  ) %>%
+  distinct(url, .keep_all = TRUE)
+
+# CDX API Snapshot Resolver with Exponential Backoff
+get_wayback_url <- function(original_url) {
+  cdx_api <- sprintf(
+    "https://web.archive.org/cdx/search/cdx?url=%s&output=json&limit=1&filter=statuscode:200", 
+    URLencode(original_url, reserved = TRUE)
+  )
+  
+  for (attempt in 1:3) {
+    res <- tryCatch({
+      response <- GET(cdx_api, user_agent("MOFA-Research-Bot/1.0 (Academic Research)"), timeout(15))
+      if (status_code(response) == 200) {
+        parsed <- fromJSON(content(response, as = "text", encoding = "UTF-8"))
+        if (is.matrix(parsed) && nrow(parsed) > 1) {
+          timestamp <- parsed[2, 2]
+          original <- parsed[2, 3]
+          return(sprintf("https://web.archive.org/web/%sid_/%s", timestamp, original))
+        }
+      }
+      NULL
+    }, error = function(e) {
+      NULL
+    })
+    
+    if (!is.null(res)) return(res)
+    Sys.sleep(attempt * 3) # Back off if throttled
+  }
+  return(NA_character_)
+}
+
+# Extraction Function for Archived HTML
+scrape_archived_page <- function(wayback_url) {
+  if (is.na(wayback_url) || !nzchar(wayback_url)) return("")
+  
+  for (attempt in 1:2) {
+    res <- tryCatch({
+      response <- GET(wayback_url, user_agent("MOFA-Research-Bot/1.0 (Academic Research)"), timeout(20))
+      if (status_code(response) == 200) {
+        page_html_str <- content(response, as = "text", encoding = "UTF-8")
+        doc <- read_html(page_html_str)
+        
+        # Remove navigation chrome and footers
+        xml_find_all(doc, ".//header | .//footer | .//nav | .//div[@id='func'] | .//div[@id='breadcrumb']") %>% xml_remove()
+        
+        # Target MOFA's actual article body containers
+        text_nodes <- html_elements(doc, "#contents-article, #contents-body, div.main-content, div.text")
+        if (length(text_nodes) == 0) {
+          text_nodes <- html_elements(doc, "body")
+        }
+        
+        full_text <- html_text2(text_nodes) %>% paste(collapse = " ") %>% str_squish()
+        
+        if (!str_detect(full_text, "(?i)Access Denied|edgesuite|Page not found|404 Not Found")) {
+          return(full_text)
+        }
+      }
+      ""
+    }, error = function(e) {
+      ""
+    })
+    
+    if (nzchar(res)) return(res)
+    Sys.sleep(2)
+  }
+  return("")
+}
+
+cat("Executing pipeline across", nrow(processed_corpus), "documents...\n")
+cat("Enforcing strict archive.org rate-limiting (~13s per document total query/scrape cycle).\n\n")
+
+resolved_urls <- character(nrow(processed_corpus))
+extracted_texts <- character(nrow(processed_corpus))
+
+for (i in seq_len(nrow(processed_corpus))) {
+  u <- get_wayback_url(processed_corpus$url[i])
+  resolved_urls[i] <- u
+  
+  if (!is.na(u)) {
+    extracted_texts[i] <- scrape_archived_page(u)
+  } else {
+    extracted_texts[i] <- ""
+  }
+  
+  # 4.5s delay (tested other versions like 1s, this works well without overloading processing)
+  Sys.sleep(4.5)
+  
+  if (i %% 5 == 0 || i == nrow(processed_corpus)) {
+    cat(sprintf("Processed %d / %d documents | Successful so far: %d\n", 
+                i, nrow(processed_corpus), sum(nzchar(extracted_texts))))
+  }
+}
+
+processed_corpus$wayback_url <- resolved_urls
+processed_corpus$body_text <- extracted_texts
+
+# 4. Finalize corpus structure
+processed_corpus <- processed_corpus %>%
+  mutate(
+    title = if_else(nzchar(body_text), paste(title, body_text), title)
+  ) %>%
+  select(doc_id, year, doc_type, title, body_text, url, wayback_url)
+
+cat("\nPipeline complete!\n")
+cat("Successful archives fetched:", sum(nzchar(processed_corpus$body_text)), "out of", nrow(processed_corpus), "\n")
+cat("Mean document character length:", mean(nchar(processed_corpus$title)), "\n")
+```
+
+The resulting count (167) confirms the size of the provisional corpus, categorized by year and document type after screening out multilateral records.
+
+Some things made it through that shouldn't have, so need some additional cleaning. After manual review: 
+
+```{r}
+# Remove targets
+targets_to_remove <- c(
+  "The 4th Japan-China-ROK Counter-Terrorism Consultation",
+  "Japan-US-ROK Experts Meeting on Cybersecurity of Critical Infrastructure",
+  "Fourteenth Round of Negotiations on a Free Trade Agreement among Japan, China and the Republic of Korea",
+  "Fifteenth Round of Negotiations on a Free Trade Agreement among Japan, China and the Republic of Korea",
+  "Foreign Minister Kono Visits China",
+  "Sixteenth Round of Negotiations on a Free Trade Agreement among Japan, China and the Republic of Korea",
+  "Meeting on the Novel Coronavirus Disease among Foreign Ministers of Interested Countries",
+  "NATO Asia-Pacific partners (AP4) Leaders",
+  "Japan-Australia-New Zealand-ROK + Ukraine Leaders",
+  "Japan-Australia-New Zealand-ROK Leaders",
+  "Countries & Regions Japan-Australia-New Zealand-ROK Leaders",
+  "Informal Talks among Japan-Australia-New Zealand-ROK (IP4) Leaders",
+  "Countries & Regions Informal Talks among Japan-Australia-New Zealand-ROK (IP4)",
+  "Joint Statement on Establishing Multilateral Sanctions Monitoring Team",
+  "Meeting between NATO Secretary General and Indo-Pacific Partners",
+  "Japan-Australia-New Zealand-ROK Vice Foreign Ministerial Meeting",
+  "Courtesy Call on Foreign Minister IWAYA by General Xavier T. Brunson",
+  "Attendance of Ms. IKUINA Akiko, Parliamentary Vice-Minister for Foreign Affairs at the opening ceremony reception of the “Year of Japan-China-ROK Cultural Exchange 2025-2026”",
+  "The 3rd Japan-China-ROK Counter-Terrorism Consultation"
+)
+
+# Collapse line-breaks/extra spaces in 'title' and filter out the targets
+pattern <- paste(targets_to_remove, collapse = "|")
+
+processed_corpus1 <- processed_corpus %>%
+  mutate(title_clean = str_replace_all(title, "[\r\n\t]+", " ")) %>%
+  mutate(title_clean = str_squish(title_clean)) %>%
+  filter(!str_detect(title_clean, regex(pattern, ignore_case = TRUE))) %>%
+  select(-title_clean)
+
+# Verification
+cat("Original count: ", nrow(processed_corpus), "\n")
+cat("Clean count:    ", nrow(processed_corpus1), "\n")
+
+```
+
+Down to 149 correct instances.
+
+# 3. Overview: Document Types and Temporal Trends
+
+## Summarizing Document Categories Over Time
+To address how official diplomatic communication formats evolved across key historical inflection points, I calculate category frequencies per year.
+
+```{r}
+# Group and summarize document counts by year and category
+yearly_doc_summary <- processed_corpus1 %>%
+  group_by(year, doc_type) %>%
+  summarise(doc_count = n(), .groups = "drop")
+
+# Display summarized table
+yearly_doc_summary %>%
+  pivot_wider(names_from = doc_type, values_from = doc_count, values_fill = 0)
+
+# Summarize total document counts by category across all years
+total_doc_type_summary <- processed_corpus1 %>%
+  group_by(doc_type) %>%
+  summarise(total_count = n(), .groups = "drop") %>%
+  arrange(desc(total_count))
+
+# Display the summary table
+print(total_doc_type_summary)
+```
+
+The pivot table shows the distribution of diplomatic interactions by format across 2015–2025, highlighting shifts across diplomatic cycles. The periods of intense conflict (the trade dispute, initiated July 2019, resolved March 2023) show a compatively low number of interactions, picking up in 2023 with the resolution (particularly low in 2020, which a total of 3). While part of this may be due to the COVID pandemic, telephone diplomacy was notably absent in 2019, with only one in 2020 and 2021. 
+
+## Visualizing Diplomatic Activity Trajectory
+I create a stacked bar chart using ggplot2 to visualize the annual volume and composition of MOFA diplomatic records.
+
+```{r}
+# Plot annual volume by document category
+ggplot(yearly_doc_summary, aes(x = factor(year), y = doc_count, fill = doc_type)) +
+  geom_col(position = "stack") +
+  theme_minimal() +
+  labs(
+    title = "Japan–ROK Diplomatic Records Volume by Category (2015–2025)",
+    x = "Year",
+    y = "Record Count",
+    fill = "Document Category"
+  ) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+ggsave(filename = "records_by_category.png", 
+  plot = last_plot(), 
+  width = 10,
+  height = 6,
+  units = "in", 
+  dpi = 600)
+```
+
+# 4. Research Question 1: Baseline Word Frequency Counts (TF)
+
+I tokenize the titles, remove standard stopwords and generic boilerplate markers, and calculate raw Term Frequencies (TF) to establish a baseline vocabulary. This is just a first pass for the Midterm assignment, will do closer and more careful look moving forward-- just wanted an initial view.
+
+```{r}
+data("stop_words")
+custom_stops <- c("japan", "korea", "republic", "rok", "japanese", "south", "held")
+
+word_freq <- processed_corpus1 %>%
+  unnest_tokens(word, title) %>%
+  anti_join(stop_words, by = "word") %>%
+  filter(!word %in% custom_stops, !str_detect(word, "^[0-9]+$")) %>%
+  count(word, sort = TRUE)
+
+head(word_freq, 15)
+```
+
+The output establishes the baseline vocabulary profile of individual terms occurring across the corpus before evaluating multi-word structures. Top terms at this stage include "minister", "foreign", "relations", etc. 
+
+Next, I want to specifically look at historical-issue terms- as an initial look and baseline for the future dictionary-analysis step.
+
+```{r}
+# Define a targeted baseline vocabulary of historical and dispute terms
+preliminary_history_terms <- c(
+  "labor", "labour", "comfort", "women", "woman", "court", "claims", "agreement", "settlement", "settle", "histor", "textbook", "takeshima", "dokdo", "memory", "ruling", "compensat", "atrocities", "victims", "reparation", "apolog", "remorse", "yasukuni", "violat", "reject", "concern", "severe", "worker", "lawsuit", "worker", "civilian", "negotiat", "trade", "free", "list", "judgement", "principled", "position", "former", "acceptable", "plaintiffs"
+) #two key notes: Japan refers to "forced laborers" as "former civilian workers" and repeats the phrase "principled position" in relation to the history issue-- so those are captured here. This initial list composes general relevant terms, along with terms from my contextual familiarity and a cursory review of the documents
+
+# Collapse your terms into a single regular expression pattern
+history_pattern <- paste0("\\b(", paste(unique(preliminary_history_terms), collapse = "|"), ")\\b")
+
+# Tokenize corpus and filter using regex pattern matching on the tokens
+historical_word_freq <- processed_corpus1 %>%
+  unnest_tokens(word, title) %>%
+  mutate(word = str_to_lower(word)) %>%
+  filter(str_detect(word, history_pattern)) %>%
+  count(word, sort = TRUE)
+
+historical_word_freq
+
+
+#Table
+library(gt)
+
+historical_word_freq %>%
+  gt() %>%
+  tab_header(
+    title = "Historical & Dispute Term Frequencies",
+    subtitle = "Analysis of Japan–ROK Diplomatic Records (2015–2025)"
+  ) %>%
+  cols_label(
+    word = "Term",
+    n = "Frequency"
+  )
+
+```
+
+Agreement and trade top represented, Comfort (women), etc.
